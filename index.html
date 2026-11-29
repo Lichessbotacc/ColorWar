@@ -4188,7 +4188,7 @@ Object.assign(ACT,{
  async accLogout(){if(!F)return;await cloudPut(false);await F.U.signOut(F.auth);user=null;setAdmin(false);strip();closeModal();lastHTML={};renderTab();toast('Signed out');}
 });
 
-const rA=ACT.resetAll;ACT.resetAll=function(...a){const r=rA.apply(this,a);if(admin)setTimeout(()=>cloudPut(true),400);return r;};
+const rA=ACT.resetAll;ACT.resetAll=function(...a){const r=rA.apply(this,a);if(admin){S.decks=null;S.dslot=0;S.q=null;save();setTimeout(()=>cloudPut(true),400);}return r;};
 // ---- Ranks: Leaderboard + Online (Alle / nur Menschen) ----
 let humans=[],srvOff=0;const rk={v:'lb',lb:'all',on:'all'};
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -4245,7 +4245,7 @@ function ghostBot(h){
  const g=h.ghost;if(g&&Array.isArray(g.deck)){const d=g.deck.filter(id=>b.cards[id]);if(d.length===8){for(const id of d){b.cards[id].own=true;b.cards[id].lvl=Math.max(1,+((g.lv||{})[id])||1);}b.deck=d;}}
  return b;}
 function pickHuman(){
- const c=humans.filter(h=>(!user||h.uid!==user.uid)&&h.ghost&&Array.isArray(h.ghost.deck)&&h.ghost.deck.length===8);
+ const c=humans.filter(h=>(!user||h.uid!==user.uid)&&h.name!==S.lastOpp&&h.ghost&&Array.isArray(h.ghost.deck)&&h.ghost.deck.length===8);
  if(!c.length)return null;
  c.sort((a,b)=>Math.abs(a.trophies-S.trophies)-Math.abs(b.trophies-S.trophies));
  return c[Math.floor(Math.random()*Math.min(3,c.length))];}
@@ -4262,6 +4262,68 @@ startBattle=function(){
  const tick=setInterval(()=>{const e=$('#searchT');if(e)e.textContent=Math.floor((performance.now()-t0)/1000);},250);
  searching={tick,to:setTimeout(foundHuman,rnd(3000,6000))};};
 ACT.pairBot=function(){if(!searching||!searching.to)return;stopSearch();searching={tick:null,to:null};found();};
+
+// ---- Nie zweimal hintereinander derselbe Gegner ----
+const poL=World.prototype.pickOpponent;
+World.prototype.pickOpponent=function(tr){
+ const last=S.lastOpp&&this.bots.find(b=>b.name===S.lastOpp&&!b.inMatch);
+ let r=null;
+ if(last){last.inMatch=true;try{r=poL.call(this,tr);}finally{last.inMatch=false;}}
+ return r||poL.call(this,tr);};
+const bm0=beginMatch;
+beginMatch=function(opp){if(opp&&opp.name)S.lastOpp=opp.name;return bm0.apply(this,arguments);};
+
+// ---- Deck-Slots (5 Decks) + Taegliche Quests ----
+const hsh=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h;};
+function ensureDecks(){if(!Array.isArray(S.decks)||S.decks.length!==5){S.decks=[0,1,2,3,4].map(()=>S.deck.slice());S.dslot=0;}if(!(S.dslot>=0&&S.dslot<5))S.dslot=0;}
+setInterval(()=>{try{if(Array.isArray(S.decks)&&S.decks.length===5&&S.deck)S.decks[S.dslot|0]=S.deck.slice();}catch(e){}},500);
+ACT.deckSlot=function(el){if(!el||mode!=='menu')return;ensureDecks();const i=+el.dataset.i;if(!(i>=0&&i<5)||i===S.dslot)return;
+ S.decks[S.dslot]=S.deck.slice();S.dslot=i;
+ let d=(S.decks[i]||[]).filter((id,k,a)=>S.cards[id]&&S.cards[id].own&&a.indexOf(id)===k).slice(0,8);
+ for(const id of START_DECK)if(d.length<8&&!d.includes(id))d.push(id);
+ S.decks[i]=d;S.deck=d.slice();save();lastHTML.tab='';renderTab();toast('Deck '+(i+1)+' selected');};
+function deckBar(){const avg=d=>(d.reduce((s,i)=>s+CARDS[i].cost,0)/d.length).toFixed(1);
+ return`<div class="sect">Decks <span class="chip">Deck ${S.dslot+1} · Ø ${avg(S.deck)} 💧</span></div><div style="display:flex;gap:6px;margin-bottom:10px">${[0,1,2,3,4].map(i=>`<button class="btn ${i===S.dslot?'green':'blue'}" style="flex:1;padding:8px 0" data-act="deckSlot" data-i="${i}">${i+1}</button>`).join('')}</div>`;}
+
+const QPOOL=[
+ {t:'play',n:3,txt:'Play 3 battles',g:100},{t:'play',n:6,txt:'Play 6 battles',g:200},
+ {t:'win',n:2,txt:'Win 2 battles',g:150},{t:'win',n:4,txt:'Win 4 battles',g:300},
+ {t:'crowns',n:5,txt:'Collect 5 crowns',g:120},{t:'crowns',n:10,txt:'Collect 10 crowns',g:250},
+ {t:'three',n:1,txt:'Win with 3 crowns',gem:15}];
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
+function qEnsure(){if(S.q&&S.q.day===today()&&Array.isArray(S.q.list)&&S.q.list.length)return;
+ const types=['play','win','crowns','three'].sort(()=>Math.random()-.5).slice(0,3),list=[];
+ for(const t of types){const o=QPOOL.filter(q=>q.t===t),q=o[Math.floor(Math.random()*o.length)];list.push({t:q.t,n:q.n,txt:q.txt,g:q.g||0,gem:q.gem||0,p:0,done:false,claimed:false});}
+ S.q={day:today(),list};}
+function questEvent(m){if(!m||m.lesson||m.ch||(globalThis.mkType&&mkType()))return;qEnsure();
+ const w=m.winner,cr=((m.crowns||[0,0])[0])|0;
+ for(const q of S.q.list){if(q.done)continue;
+  if(q.t==='play')q.p++;else if(q.t==='win'&&w===0)q.p++;else if(q.t==='crowns')q.p+=cr;else if(q.t==='three'&&w===0&&cr>=3)q.p++;
+  if(q.p>=q.n){q.p=q.n;q.done=true;}}
+ save();}
+const srQ=showResult;showResult=function(m){const r=srQ.apply(this,arguments);try{questEvent(m);}catch(e){}return r;};
+function questHTML(){qEnsure();const L=S.q.list,dn=L.filter(q=>q.claimed).length;
+ return`<div class="sect">📅 Daily quests <span class="chip">${dn}/${L.length}</span></div>`+L.map((q,i)=>{
+  const rw=q.gem?q.gem+' 💎':q.g+' 🪙',btn=q.claimed?'<span style="font-size:20px">✅</span>':q.done?`<button class="btn green mini" data-act="qClaim" data-i="${i}">Claim</button>`:'';
+  return`<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:6px;border-radius:10px;background:rgba(0,0,0,.28)"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:13px">${q.txt}</div><div style="height:6px;border-radius:3px;background:rgba(255,255,255,.2);margin-top:4px"><i style="display:block;height:100%;width:${Math.round(q.p/q.n*100)}%;background:#6bdc5a;border-radius:3px"></i></div><div style="font-size:11px;opacity:.85">${q.p}/${q.n} · Reward: ${rw}</div></div>${btn}</div>`;}).join('')
+  +`<div class="stat" style="font-size:11px">Finish all quests for a bonus of 25 💎 · new quests every day</div>`;}
+ACT.qClaim=function(el){if(!el)return;qEnsure();const q=S.q.list[+el.dataset.i];if(!q||!q.done||q.claimed)return;
+ q.claimed=true;if(q.gem)S.gems=(S.gems|0)+q.gem;if(q.g)S.gold+=q.g;
+ let msg='🎁 +'+(q.gem?q.gem+' 💎':q.g+' 🪙');
+ if(S.q.list.every(x=>x.claimed)){S.gems=(S.gems|0)+25;msg+=' · 🎉 All quests done: +25 💎';}
+ save();lastHTML.tab='';renderTab();toast(msg);};
+
+function put(id,html,anchor,pos){const c=$('#content');if(!c)return;const h=String(hsh(html));const e=document.getElementById(id);
+ if(e&&e.dataset.h===h&&e.parentNode===c)return;if(e)e.remove();
+ const d=document.createElement('div');d.id=id;d.dataset.h=h;d.innerHTML=html;
+ if(pos==='start')c.insertBefore(d,c.firstChild);else if(pos==='before'&&anchor&&anchor.parentNode===c)c.insertBefore(d,anchor);else c.appendChild(d);}
+const clr=id=>{const e=document.getElementById(id);if(e)e.remove();};
+function addBars(){const c=$('#content');if(!c)return;
+ if(tab==='cards'){ensureDecks();put('deckBar',deckBar(),null,'start');clr('qBox');}
+ else if(tab==='battle'){ensureDecks();const mini=c.querySelector('.minideck');put('deckBar',deckBar(),mini&&mini.previousElementSibling,'before');put('qBox',questHTML(),null,'end');}
+ else{clr('deckBar');clr('qBox');}}
+const rt1=renderTab;renderTab=function(){const r=rt1.apply(this,arguments);try{addBars();}catch(e){console.warn('bars',e);}return r;};
+setInterval(()=>{if(tab==='battle'&&mode==='menu')try{addBars();}catch(e){}},5000);
 
 // Tippen auf Krone/Name oeffnet das Konto-Menue (statt des alten Namens-Fensters)
 $('#menu').addEventListener('click',e=>{if(!e.target.closest('#top .av,#top .nm'))return;e.stopPropagation();e.preventDefault();ACT.accOpen();},true);
