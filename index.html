@@ -2949,14 +2949,7 @@ function stuTab(){
  <button class="btn red" style="width:100%;margin-top:10px" data-act="stuForgetAsk">🧽 Delete memory</button>
  <button class="btn red" style="width:100%;margin-top:8px" data-act="stuDelAsk">🗑️ Remove student</button>`;
 }
-const rt20=renderTab;
-renderTab=function(){
- if(tab!=='stu')return rt20();
- renderTop();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
- setHTML($('#content'),stuTab(),'tab');
-};
-const nav=$('#nav'),nb=document.createElement('button');nb.dataset.act='tab';nb.dataset.t='stu';nb.innerHTML='<span>🎓</span>Student';
-nav.insertBefore(nb,nav.querySelector('[data-t="clan"]')||null);
+// (Student-Tab entfernt)
 
 Object.assign(ACT,{
  freeChest(){const f=fre();if(Date.now()<f.at){const c=Math.max(1,Math.ceil((f.at-Date.now())/9e5));if((S.gems|0)<c)return toast('Not ready yet · Instant: '+c+' 💎 needed');S.gems-=c;}f.at=Date.now()+D4;const r=openChest(S,'free');save();renderTab();loot('free',r);},
@@ -4080,6 +4073,20 @@ setInterval(()=>{if(tab==='clan'&&clanUI.folder()==='my'&&$('#modal').classList.
 lastHTML={};renderTab();
 })();
 
+
+// === PATCH: Student entfernt (Tab, Aktionen, Bot und gespeicherte Daten) ===
+(function(){
+for(const a of['stuCreate','stuMode','stuLessons','stuSync','stuLesson','stuForgetAsk','stuForget','stuDelAsk','stuDel'])ACT[a]=function(){};
+const rm=world.bots.filter(b=>b.stu);
+if(rm.length||S.stu||tab==='stu'){
+ for(const b of rm){const k='b:'+b.name;
+  for(const c of(S.clans||[]).slice()){c.mem=c.mem.filter(m=>m.k!==k);c.cr=(c.cr||[]).filter(r=>r.k!==k);
+   if(!c.mem.length)S.clans.splice(S.clans.indexOf(c),1);else if(c.lead===k)c.lead=c.mem[0].k;}
+  world.bots.splice(world.bots.indexOf(b),1);}
+ world.bots.forEach((x,k)=>x.id=k);S.botN=world.bots.length;
+ S.stu=null;delete S.stu;if(tab==='stu')tab='battle';
+ save();lastHTML={};renderTab();}
+})();
 
 // === PATCH: Accounts (Firebase Auth + Cloud-Save + Admin + Test-Runde fuer neue Spieler) ===
 (function(){
