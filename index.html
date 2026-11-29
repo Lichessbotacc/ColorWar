@@ -134,7 +134,7 @@ b,.st{text-shadow:0 2px 0 #0008}
   <div id="nav">
    <button data-act="tab" data-t="battle" class="on"><span>⚔️</span>Battle</button>
    <button data-act="tab" data-t="cards"><span>🃏</span>Cards</button>
-   <button data-act="tab" data-t="rank"><span>🏆</span>Leaderboard</button>
+   <button data-act="tab" data-t="rank"><span>🏆</span>Ranks</button>
    <button data-act="tab" data-t="live"><span>📺</span>Live</button>
   </div>
  </div>
@@ -752,7 +752,7 @@ class World{
 const $=s=>document.querySelector(s);
 const SAVE_KEY='kronenkampf_save'; // bleibt bei künftigen Code-Änderungen gleich
 const OLD_KEYS=['kronenkampf_v2'],BACKUP_KEY=SAVE_KEY+'_backup';
-const defSave=()=>Object.assign(newAccount(),{v:2,name:'Du',mute:false,bots:null});
+const defSave=()=>Object.assign(newAccount(),{v:2,name:'You',mute:false,bots:null});
 const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);return true;}catch(e){return false;}}};
 // Fehlende tiles und neue Cards ergänzen, unbekannte Cards aussortieren
 function repair(a,base){
@@ -1052,7 +1052,7 @@ function renderTop(){
  setHTML($('#top'),`<div class="av">👑<span class="lvb">${S.lvl}</span></div><div class="nm"><b>${S.name}</b><div class="xp"><i style="width:${S.lvl>=13?100:Math.min(100,S.xp/XPT[S.lvl-1]*100)}%"></i></div></div><div class="pill">🏆 ${S.trophies}</div><div class="pill">🪙 ${S.gold}</div><div class="pill" data-act="mute" style="cursor:pointer">${S.mute?'🔇':'🔊'}</div>`,'top');
 }
 function chestHTML(ch,i){
- if(!ch)return'<div class="chest empty">leer</div>';const now=Date.now(),C=CHESTS[ch.type];let st;
+ if(!ch)return'<div class="chest empty">empty</div>';const now=Date.now(),C=CHESTS[ch.type];let st;
  if(ch.ready||(ch.at&&now>=ch.at)){ch.ready=true;st='<b>OPEN!</b>';}else if(ch.at)st=Math.ceil((ch.at-now)/1000)+'s';else st='Start ('+C.t+'s)';
  return`<div class="chest ${ch.ready?'ready':''}" data-act="chest" data-i="${i}"><div class="ci">${C.i}</div><div>${C.n}</div><div class="cs">${st}</div></div>`;
 }
@@ -1061,7 +1061,7 @@ function renderTab(){
  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
  if(tab==='battle'){
   const th=arenaFor(S.trophies),nx=ARENAS.find(x=>x.min>S.trophies),on=world.bots.filter(b=>b.online).length;
-  setHTML(c,`<div class="arena" data-act="arenas" style="cursor:pointer;background:linear-gradient(${th.g1},${th.g2})"><div class="sub">${th.i?'Arena '+th.i:'Start'}</div><div class="an">${th.n}</div><div class="tr">🏆 ${S.trophies}</div><div class="sub">${nx?'Next Arena ab '+nx.min+' 🏆':'Highest arena reached'}<br>Tap: all arenas and cards</div></div>
+  setHTML(c,`<div class="arena" data-act="arenas" style="cursor:pointer;background:linear-gradient(${th.g1},${th.g2})"><div class="sub">${th.i?'Arena '+th.i:'Start'}</div><div class="an">${th.n}</div><div class="tr">🏆 ${S.trophies}</div><div class="sub">${nx?'Next arena from '+nx.min+' 🏆':'Highest arena reached'}<br>Tap: all arenas and cards</div></div>
   <button class="btn green big" style="width:100%" data-act="battle">⚔️ BATTLE</button>
   <div class="chests">${S.chests.map(chestHTML).join('')}</div>${globalThis.specialChests?specialChests():''}
   <div class="sect">Your deck</div><div class="minideck">${S.deck.map(id=>`<div data-act="card" data-id="${id}">${cardHTML(id,S.cards[id].lvl)}</div>`).join('')}</div>
@@ -1073,13 +1073,13 @@ function renderTab(){
   setHTML(c,`<div class="sect">Your deck <span class="chip">Ø ${avg} 💧</span></div><div class="minideck">${S.deck.map(id=>`<div data-act="card" data-id="${id}">${cardHTML(id,S.cards[id].lvl)}</div>`).join('')}</div>
   <div class="sect">Collection <span class="chip">${PLAY_CARDS.filter(c=>S.cards[c.id].own).length} / ${PLAY_CARDS.length}</span></div><div class="grid">${all.map(k=>{const d=S.cards[k.id],st=state(k);return`<div style="text-align:center" data-act="card" data-id="${k.id}">${cardHTML(k.id,st?0:d.lvl,st?'locked':'')}<div style="font-size:10px;font-weight:800;margin-top:3px">${st===0?(canUp(S,k.id)?'⬆️ Upgrade':d.lvl>=RAR[k.rar].max?'MAX':d.copies+'/'+need(k.id,d.lvl)):st===1?'🎁 in chests':'🔒 Arena '+k.ar}</div></div>`;}).join('')}</div>`,'tab');
  }else if(tab==='rank'){
-  const list=world.bots.map(b=>({...b,isBot:true,bot:b}));list.push({name:S.name+' (Du)',av:'👑',trophies:S.trophies,wins:S.wins,losses:S.losses,me:true});
+  const list=world.bots.map(b=>({...b,isBot:true,bot:b}));list.push({name:S.name+' (You)',av:'👑',trophies:S.trophies,wins:S.wins,losses:S.losses,me:true});
   list.sort((a,b)=>b.trophies-a.trophies||b.wins-a.wins);
   const liveSet=new Set();world.matches.forEach(m=>{liveSet.add(m.A.id);liveSet.add(m.B.id);});
   setHTML(c,`<div class="sect">Leaderboard · ${list.length} Players</div><div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:92px;text-align:center">🤖 ${world.bots.length} Bots</b><button class="btn green mini" data-act="botAdd">➕</button></div><button class="btn red" style="width:100%;margin-bottom:10px" data-act="resetAsk">🔄 Reset everything</button><div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn blue" style="flex:1" data-act="exportSave">💾 Export</button><button class="btn blue" style="flex:1" data-act="importSave">📂 Import</button></div>${store.get(BACKUP_KEY)?'<button class="btn" style="width:100%;margin-bottom:10px" data-act="restoreAsk">↩️ Restore backup</button>':''}`+list.map((p,i)=>{
-   let st='';if(p.me)st='<span class="rs">That’s you</span>';else{const act=p.act>.65?'very active':p.act>.35?'aktiv':'rarely online';
+   let st='';if(p.me)st='<span class="rs">That’s you</span>';else{const act=p.act>.65?'very active':p.act>.35?'active':'rarely online';
     const status=liveSet.has(p.id)?'<span class="live">● LIVE</span>'+(globalThis.chMatchOf&&chMatchOf(p.id)?' 🎯 Challenge':''):(p.chT>Date.now()&&!p.inMatch)?'🎯 searching Challenge':p.inMatch?'<span class="live">● in battle</span>':p.online&&p.search!=null?'🔍 searching for opponent':p.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline';
-    st=`<span class="rs">${status} · ${act} · ${p.wins}S/${p.losses}N · Lv ${p.lvl}</span>`;}
+    st=`<span class="rs">${status} · ${act} · ${p.wins}W/${p.losses}L · Lv ${p.lvl}</span>`;}
    return`<div class="row ${p.me?'me':''} ${i===0?'gold1':i===1?'gold2':i===2?'gold3':''}" ${p.me?'':`data-act="bot" data-id="${p.id}"`}><div class="rk">${i+1}</div><div class="ra">${p.av}</div><div style="flex:1;min-width:0"><div class="rn">${p.name}</div>${st}</div><div class="rt">🏆 ${p.trophies}</div></div>`;}).join(''),'tab');
  }else{
   const ms=world.matches;
@@ -1111,7 +1111,7 @@ const ACT={
   world.bots.push(b);S.botN=world.bots.length;save();lastHTML.tab='';renderTab();toast('🤖 '+b.name+' is in');},
  botDel(){if(world.bots.length<=BOT_MIN)return toast('At least '+BOT_MIN+' Bots');
   let i=world.bots.length-1;while(i>=0&&world.bots[i].inMatch)i--;if(i<0)return toast('All bots are busy fighting');
-  const b=world.bots.splice(i,1)[0];world.bots.forEach((x,k)=>x.id=k);S.botN=world.bots.length;save();lastHTML.tab='';renderTab();toast('🤖 '+b.name+' entfernt');},
+  const b=world.bots.splice(i,1)[0];world.bots.forEach((x,k)=>x.id=k);S.botN=world.bots.length;save();lastHTML.tab='';renderTab();toast('🤖 '+b.name+' removed');},
  tab(el){tab=el.dataset.t;lastHTML.tab='';renderTab();$('#content').scrollTop=0;},
  close(){closeModal();},
  exportSave(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([snapshot()],{type:'application/json'}));a.download='kronenkampf-spielstand.json';document.body.appendChild(a);a.click();a.remove();toast('Save exported');},
@@ -1136,7 +1136,7 @@ const ACT={
   else if(S.chests.some(c=>c&&c.at&&!c.ready))toast('A chest is already being opened');
   else{ch.at=now+C.t*1000;save();renderTab();}},
  bot(el){const b=world.bots[+el.dataset.id],live=world.matches.find(m=>m.A===b||m.B===b);
-  showModal(`<h2>${b.av} ${b.name}</h2><table><tr><td>Trophies</td><td>🏆 ${b.trophies}</td></tr><tr><td>Wins / Losses / Draws</td><td>${b.wins} / ${b.losses} / ${b.draws}</td></tr><tr><td>King level</td><td>${b.lvl}</td></tr><tr><td>Arena</td><td>${arenaFor(b.trophies).n}</td></tr><tr><td>Gold</td><td>🪙 ${b.gold}</td></tr><tr><td>Cards found</td><td>${PLAY_CARDS.filter(c=>b.cards[c.id].own).length}</td></tr><tr><td>Chests</td><td>${b.chests.filter(c=>c).map(c=>CHESTS[c.type].i).join(' ')||'–'}</td></tr><tr><td>Activity</td><td>${b.act>.65?'very active':b.act>.35?'aktiv':'rarely online'}</td></tr><tr><td>Form</td><td>${(b.form||[]).join(' ')||'–'}</td></tr><tr><td>Status</td><td>${live?'⚔️ im Battle':b.online?'🟢 online':'⚪ offline'}</td></tr></table>
+  showModal(`<h2>${b.av} ${b.name}</h2><table><tr><td>Trophies</td><td>🏆 ${b.trophies}</td></tr><tr><td>Wins / Losses / Draws</td><td>${b.wins} / ${b.losses} / ${b.draws}</td></tr><tr><td>King level</td><td>${b.lvl}</td></tr><tr><td>Arena</td><td>${arenaFor(b.trophies).n}</td></tr><tr><td>Gold</td><td>🪙 ${b.gold}</td></tr><tr><td>Cards found</td><td>${PLAY_CARDS.filter(c=>b.cards[c.id].own).length}</td></tr><tr><td>Chests</td><td>${b.chests.filter(c=>c).map(c=>CHESTS[c.type].i).join(' ')||'–'}</td></tr><tr><td>Activity</td><td>${b.act>.65?'very active':b.act>.35?'active':'rarely online'}</td></tr><tr><td>Form</td><td>${(b.form||[]).join(' ')||'–'}</td></tr><tr><td>Status</td><td>${live?'⚔️ im Battle':b.online?'🟢 online':'⚪ offline'}</td></tr></table>
   <div class="minideck" style="margin:10px 0">${b.deck.map(k=>cardHTML(k,b.cards[k].lvl)).join('')}</div>${live?`<button class="btn red" style="width:100%" data-act="watch" data-id="${live.id}">▶ Watch live</button>`:''}<button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);},
  watch(el){closeModal();const m=world.matches.find(x=>x.id==+el.dataset.id);if(m)startWatch(m);else toast('Battle is already over');},
  battle(){startBattle();},
@@ -1976,19 +1976,19 @@ const CN=['Dragon Watch','Tower Titans','Crown Hunters','Elixir Junkies','Kingma
 const BD=['🛡️','⚔️','🐉','🔥','❄️','⚡','🦅','🐺','👑','💎','🌙','☠️'];
 const bk=b=>'b:'+b.name,botOf=k=>world.bots.find(b=>bk(b)===k);
 const byId=id=>S.clans.find(c=>c.id===id),clanOf=k=>S.clans.find(c=>c.mem.some(m=>m.k===k));
-const info=k=>{if(k==='me')return{name:S.name,av:'👑',tr:S.trophies,on:true,me:1};const b=botOf(k);return b?{name:b.name,av:b.av,tr:b.trophies,on:b.online}:null;};
+const info=k=>{if(k==='me')return{name:S.name,av:'👑',tr:S.trophies,on:true,me:1};const b=botOf(k);return b?{name:b.name,av:b.av,tr:b.trophies,on:b.online,stu:b.stu}:null;};
 const total=c=>c.mem.reduce((s,m)=>s+((info(m.k)||{}).tr||0),0);
 function mk(k,name,badge,req){const c={id:S.cn++,name,badge,req,lead:k,mem:[{k,t:Date.now()}],ban:[],cr:[]};S.clans.push(c);return c;}
 function drop(c,k){c.mem=c.mem.filter(m=>m.k!==k);c.cr=(c.cr||[]).filter(r=>r.k!==k);if(!c.mem.length){S.clans.splice(S.clans.indexOf(c),1);return;}
  if(c.lead===k)c.lead=c.mem.slice().sort((a,b)=>info(b.k).tr-info(a.k).tr)[0].k;}
-function kick(c,k){drop(c,k);if(!c.ban.includes(k))c.ban.push(k);if(k==='me')toast('🥾 You were kicked from „'+c.name+'” kicked');}
+function kick(c,k){drop(c,k);if(!c.ban.includes(k))c.ban.push(k);if(k==='me')toast('🥾 You were kicked from “'+c.name+'”');}
 function tick(){
  const now=Date.now(),names=new Set(world.bots.map(bk));
  for(const c of S.clans.slice()){c.mem=c.mem.filter(m=>m.k==='me'||names.has(m.k));
   if(!c.mem.length){S.clans.splice(S.clans.indexOf(c),1);continue;}
   if(!c.mem.some(m=>m.k===c.lead))c.lead=c.mem.slice().sort((a,b)=>info(b.k).tr-info(a.k).tr)[0].k;}
  const maxC=Math.max(2,Math.ceil(world.bots.length/10));
- for(const b of world.bots){const k=bk(b);if(!b.online||b.inMatch||clanOf(k))continue;
+ for(const b of world.bots){const k=bk(b);if(b.stu||!b.online||b.inMatch||clanOf(k))continue;
   if(Math.random()>.03+.06*b.act)continue;
   const el=S.clans.filter(c=>c.mem.length<MAXM&&c.req<=b.trophies&&!c.ban.includes(k));
   if(el.length){const w=el.map(c=>c.mem.length+2);let r=Math.random()*w.reduce((x,y)=>x+y,0),i=0;while(i<el.length-1&&r>w[i]){r-=w[i];i++;}el[i].mem.push({k,t:now});continue;}
@@ -2002,12 +2002,12 @@ function tick(){
  // Bot-Anführer werfen nach einer Weile schwache Members raus
  for(const c of S.clans.slice()){if(c.lead==='me'||c.mem.length<Math.ceil(MAXM*.8)||Math.random()>.04)continue;
   const avg=total(c)/c.mem.length;
-  const w=c.mem.filter(m=>m.k!==c.lead&&now-m.t>=KICK_AFTER&&info(m.k).tr<avg*.5).sort((a,b)=>info(a.k).tr-info(b.k).tr)[0];
+  const w=c.mem.filter(m=>m.k!==c.lead&&!(botOf(m.k)||{}).stu&&now-m.t>=KICK_AFTER&&info(m.k).tr<avg*.5).sort((a,b)=>info(a.k).tr-info(b.k).tr)[0];
   if(w)kick(c,w.k);}
  try{botCards(now);}catch(e){}
 }
 setInterval(tick,3000);setTimeout(tick,1000);
-const membersHTML=(c,canKick)=>c.mem.map(m=>({m,i:info(m.k)})).sort((a,b)=>b.i.tr-a.i.tr).map(({m,i},n)=>`<div class="row ${i.me?'me':''}" style="cursor:default"><div class="rk">${n+1}</div><div class="ra">${i.av}</div><div style="flex:1;min-width:0"><div class="rn">${m.k===c.lead?'👑 ':''}${i.name}</div><span class="rs">${i.on?'<span class="dot"></span>online':'<span class="dot off"></span>offline'}</span></div><div class="rt">🏆 ${i.tr}</div>${!i.me&&i.on&&clanOf('me')===c?`<button class="btn blue mini" data-act="clanFriend" data-k="${m.k}">⚔️</button>`:''}${canKick&&m.k!==c.lead?`<button class="btn red mini" data-act="clanKick" data-c="${c.id}" data-k="${m.k}">🥾</button>`:''}</div>`).join('');
+const membersHTML=(c,canKick)=>c.mem.map(m=>({m,i:info(m.k)})).sort((a,b)=>b.i.tr-a.i.tr).map(({m,i},n)=>`<div class="row ${i.me?'me':''}" style="cursor:default"><div class="rk">${n+1}</div><div class="ra">${i.av}</div><div style="flex:1;min-width:0"><div class="rn">${m.k===c.lead?'👑 ':''}${i.name}</div><span class="rs">${i.on?'<span class="dot"></span>online':'<span class="dot off"></span>offline'}</span></div><div class="rt">🏆 ${i.tr}</div>${!i.me&&i.on&&clanOf('me')===c?`<button class="btn blue mini" data-act="clanFriend" data-k="${m.k}">⚔️</button>`:''}${canKick&&m.k!==c.lead&&!i.stu?`<button class="btn red mini" data-act="clanKick" data-c="${c.id}" data-k="${m.k}">🥾</button>`:''}</div>`).join('');
 const head=c=>`<div class="arena" style="background:linear-gradient(#5a48c8,#2a1f70)"><div style="font-size:46px">${c.badge}</div><div class="an">${c.name}</div><div class="sub">${c.mem.length}/${MAXM} Members · 🏆 ${total(c)} · Join from ${c.req} 🏆</div></div>`;
 // --- Cards anfordern & spenden ---
 const RC={c:{g:1,xp:1},r:{g:10,xp:10},e:{g:100,xp:100}},CD=120000,EXP=1200000;
@@ -2037,14 +2037,13 @@ function cardsHTML(c){const now=Date.now(),mine=(c.cr||[]).some(r=>r.k==='me');
  if(!mine)h+=now<(S.reqAt||0)?`<div class="stat">Next request in ${Math.ceil((S.reqAt-now)/1000)} s</div>`:'<button class="btn blue" style="width:100%" data-act="clanReqAsk">🃏 Request cards</button>';
  h+=(c.cr||[]).slice().sort((a,b)=>(a.got>=a.cap)-(b.got>=b.cap)||b.t-a.t).map(r=>{const cd=CARDS[r.id],i=info(r.k)||{name:'?',av:'👤'},full=r.got>=r.cap,have=S.cards[r.id]&&S.cards[r.id].own;
   const can=r.k!=='me'&&!full&&!r.don.me&&have;
-  return`<div class="row" style="cursor:default"><div style="flex:none;width:44px;height:44px"><img src="${pic(r.id)}" alt="" style="width:44px;height:44px;object-fit:contain"></div><div style="flex:1;min-width:0"><div class="rn">${cd.name}</div><span class="rs">${i.av} ${r.k==='me'?'Du':i.name} · ${r.got}/${r.cap}</span></div>${can?`<button class="btn green mini" data-act="clanDon" data-k="${r.k}">Donate</button>`:full?'<span class="rs">✅ full</span>':r.don.me?'<span class="rs">gespendet</span>':''}</div>`;}).join('')||'<div class="stat">No requests – request cards!</div>';
+  return`<div class="row" style="cursor:default"><div style="flex:none;width:44px;height:44px"><img src="${pic(r.id)}" alt="" style="width:44px;height:44px;object-fit:contain"></div><div style="flex:1;min-width:0"><div class="rn">${cd.name}</div><span class="rs">${i.av} ${r.k==='me'?'You':i.name} · ${r.got}/${r.cap}</span></div>${can?`<button class="btn green mini" data-act="clanDon" data-k="${r.k}">Donate</button>`:full?'<span class="rs">✅ full</span>':r.don.me?'<span class="rs">gespendet</span>':''}</div>`;}).join('')||'<div class="stat">No requests – request cards!</div>';
  return h;}
 function clanTab(){
  const my=clanOf('me');let h='';
- if(my)h+=head(my)+cardsHTML(my)+`<div class="sect">Members${my.lead==='me'?' <span class="chip">🥾 = kick</span>':''}</div>`+membersHTML(my,my.lead==='me')+`<button class="btn red" style="width:100%;margin-top:10px" data-act="clanLeaveAsk">🚪 Leave clan</button>`;
- else h+=`<button class="btn green big" style="width:100%" data-act="clanNew">➕ Create clan</button>`;
- const oth=S.clans.filter(c=>c!==my).sort((a,b)=>total(b)-total(a));
- h+=`<div class="sect">${my?'Other Clans':'Join clans'} (${oth.length})</div>`+(oth.length?oth.map(c=>`<div class="row" data-act="clanView" data-c="${c.id}"><div class="ra">${c.badge}</div><div style="flex:1;min-width:0"><div class="rn">${c.name}</div><span class="rs">${c.mem.length>=MAXM?'voll · ':''}${c.mem.length}/${MAXM} · ab ${c.req} 🏆</span></div><div class="rt">🏆 ${total(c)}</div></div>`).join(''):'<div class="stat">No clans yet – they will form on their own shortly.</div>');
+ if(my)h+=cardsHTML(my)+`<div class="sect">Members${my.lead==='me'?' <span class="chip">🥾 = kick</span>':''}</div>`+membersHTML(my,my.lead==='me')+`<button class="btn red" style="width:100%;margin-top:10px" data-act="clanLeaveAsk">🚪 Leave clan</button>`;
+  const oth=S.clans.filter(c=>c!==my).sort((a,b)=>total(b)-total(a));
+ h+=`<div class="sect">${my?'Other Clans':'Join clans'} (${oth.length})</div>`+(oth.length?oth.map(c=>`<div class="row" data-act="clanView" data-c="${c.id}"><div class="ra">${c.badge}</div><div style="flex:1;min-width:0"><div class="rn">${c.name}</div><span class="rs">${c.mem.length>=MAXM?'voll · ':''}${c.mem.length}/${MAXM} · from ${c.req} 🏆</span></div><div class="rt">🏆 ${total(c)}</div></div>`).join(''):'<div class="stat">No clans yet – they will form on their own shortly.</div>');
  return h;
 }
 const rt2=renderTab;
@@ -2058,10 +2057,10 @@ Object.assign(ACT,{
   mk('me',n,$('#clBadge').value,req);closeModal();redraw();toast('🛡️ Clan created');},
  clanClose(){closeModal();},
  clanView(el){const c=byId(+el.dataset.c);if(!c)return;const can=!clanOf('me')&&c.mem.length<MAXM&&c.req<=S.trophies&&!c.ban.includes('me');
-  showModal(`<h2>${c.badge} ${c.name}</h2><div style="text-align:center;font-size:13px;margin-bottom:8px">${c.mem.length}/${MAXM} Members · 🏆 ${total(c)} · ab ${c.req} 🏆</div><div style="max-height:45vh;overflow:auto">${membersHTML(c,false)}</div>${clanOf('me')?'':can?`<button class="btn green" style="width:100%;margin-top:8px" data-act="clanJoin" data-c="${c.id}">Join</button>`:`<div class="stat">${c.ban.includes('me')?'You were kicked from here.':c.mem.length>=MAXM?'Clan is full.':'You need at least '+c.req+' 🏆.'}</div>`}<button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);},
+  showModal(`<h2>${c.badge} ${c.name}</h2><div style="text-align:center;font-size:13px;margin-bottom:8px">${c.mem.length}/${MAXM} Members · 🏆 ${total(c)} · from ${c.req} 🏆</div><div style="max-height:45vh;overflow:auto">${membersHTML(c,false)}</div>${clanOf('me')?'':can?`<button class="btn green" style="width:100%;margin-top:8px" data-act="clanJoin" data-c="${c.id}">Join</button>`:`<div class="stat">${c.ban.includes('me')?'You were kicked from here.':c.mem.length>=MAXM?'Clan is full.':'You need at least '+c.req+' 🏆.'}</div>`}<button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);},
  clanJoin(el){const c=byId(+el.dataset.c);if(!c||clanOf('me'))return;if(c.mem.length>=MAXM)return toast('Clan is full');if(c.req>S.trophies||c.ban.includes('me'))return toast('Cannot join');
   c.mem.push({k:'me',t:Date.now()});closeModal();redraw();toast('Welcome to '+c.name+'!');},
- clanKick(el){const c=byId(+el.dataset.c),k=el.dataset.k;if(!c||c.lead!=='me'||k==='me')return;const i=info(k);kick(c,k);redraw();toast('🥾 '+(i?i.name:'Players')+' kicked');},
+ clanKick(el){const c=byId(+el.dataset.c),k=el.dataset.k;if(!c||c.lead!=='me'||k==='me')return;const i=info(k);if(i&&i.stu)return toast('🎓 Your student stays with you');kick(c,k);redraw();toast('🥾 '+(i?i.name:'Players')+' kicked');},
  clanReqAsk(){const c=clanOf('me');if(!c)return;if((c.cr||[]).some(r=>r.k==='me'))return toast('You already have a request');if(Date.now()<(S.reqAt||0))return toast('Not ready yet');
   const ids=PLAY_CARDS.filter(x=>x.rar!=='l'&&S.cards[x.id].own&&S.cards[x.id].lvl<RAR[x.rar].max);
   if(!ids.length)return toast('No card can be requested');
@@ -2851,7 +2850,7 @@ function learnedHTML(st){
 function stuTab(){
  const st=S.stu,b=stuBot();
  if(!st||!b)return`<div class="sect">🎓 Your student</div><div class="stat" style="font-size:13px;margin-bottom:10px">Create your own bot. He can fight on his own or watch you and learn exactly from your plays. He starts with his own cards and deck.</div><input id="stuName" type="text" maxlength="16" placeholder="Student name" style="width:100%;padding:10px;border-radius:10px;border:0;font:800 15px inherit;margin-bottom:10px"><button class="btn green big" style="width:100%" data-act="stuCreate">🎓 Create student</button>`;
- return`<div class="arena" style="background:linear-gradient(#5a48c8,#2a1f70)"><div style="font-size:46px">🎓</div><div class="an">${b.name}</div><div class="sub">🏆 ${b.trophies} · ${b.wins}S/${b.losses}N · ${st.mem.length} Memories · ${st.lessons|0} lessons</div></div>
+ return`<div class="arena" style="background:linear-gradient(#5a48c8,#2a1f70)"><div style="font-size:46px">🎓</div><div class="an">${b.name}</div><div class="sub">🏆 ${b.trophies} · ${b.wins}W/${b.losses}L · ${st.mem.length} Memories · ${st.lessons|0} lessons</div><div class="sub" style="margin-top:4px">${(c=>c?c.badge+' Clan: '+c.name:'🛡️ No clan yet – he joins as soon as you do')((S.clans||[]).find(c=>c.mem.some(m=>m.k==='me')))}</div></div>
  <div class="sect">Mode</div><div style="display:flex;gap:8px"><button class="btn ${st.mode==='watch'?'green':'blue'}" style="flex:1" data-act="stuMode" data-m="watch">👀 Watches &amp; learns</button><button class="btn ${st.mode==='play'?'green':'blue'}" style="flex:1" data-act="stuMode" data-m="play">🎮 Plays himself</button></div>
  <div class="stat">${st.mode==='watch'?'He remembers every card you play: situation, place and elixir. He doesn’t fight meanwhile.':'He fights on the leaderboard and plays the way you showed him.'}</div>
  <button class="btn" style="width:100%;margin-top:10px" data-act="stuLessons">📚 Start lesson</button>
@@ -2904,7 +2903,7 @@ Object.assign(ACT,{
  botDel(){
   if(world.bots.length<=BOT_MIN)return toast('At least '+BOT_MIN+' Bots');
   let i=world.bots.length-1;while(i>=0&&(world.bots[i].inMatch||world.bots[i].stu))i--;if(i<0)return toast('No bots to remove');
-  const b=world.bots.splice(i,1)[0];world.bots.forEach((x,k)=>x.id=k);S.botN=world.bots.length;redraw();toast('🤖 '+b.name+' entfernt');
+  const b=world.bots.splice(i,1)[0];world.bots.forEach((x,k)=>x.id=k);S.botN=world.bots.length;redraw();toast('🤖 '+b.name+' removed');
  }
 });
 })();
@@ -2948,7 +2947,7 @@ const fre=()=>S.free||(S.free={at:0});
 const crw=()=>{const c=S.crown||(S.crown={n:0,day:'',got:false});const d=new Date().toDateString();if(c.day!==d){c.day=d;c.n=0;c.got=false;}return c;};
 const tile=(t,name,sub,cls,attr,bar)=>`<div class="chest ${cls}" style="--cc:${COL[t]}" ${attr}>${chestSVG(t,46)}<div class="nm">${name}</div>${bar!=null?`<div class="bar"><i style="width:${bar}%"></i></div>`:''}<div class="cs">${sub}</div></div>`;
 chestHTML=function(ch,i){
- if(!ch)return'<div class="chest empty">leer</div>';
+ if(!ch)return'<div class="chest empty">empty</div>';
  const now=Date.now(),C=CHESTS[ch.type];let st,cls='',bar=null;
  if(ch.ready||(ch.at&&now>=ch.at)){ch.ready=true;st='<b>OPEN!</b>';cls='ready';}
  else if(ch.at){st=fdur((ch.at-now)/1000);bar=Math.round(100*(1-(ch.at-now)/(C.t*1000)));}
@@ -3885,7 +3884,7 @@ function html(){
  let h=`<div class="sect">⚔️ Clan Wars <span class="chip">ends in ${fd((end-now)/1000)}</span></div><div class="stat" style="margin:0 0 6px;text-align:left">Win = 3 points, draw = 1 point for your clan (no challenges). Top 10 clans win cards. Tap a clan to see its members.</div>`;
  if(mc){const rp=P.indexOf(mc)+1,rt=T.indexOf(mc)+1;
   h+=`<div class="arena" style="padding:12px;background:linear-gradient(#a8780f,#5e3f05);margin-bottom:8px"><div style="font-size:30px">${mc.badge}</div><div class="an" style="font-size:20px">${mc.name}</div><div class="sub" style="font-size:14px">⭐ ${cp(mc)} P · place ${cp(mc)>0?rp:'–'} &nbsp;|&nbsp; 🏆 ${ct(mc)} · place ${rt}<br>You: ${pts(mc,'me')} P today</div></div>`;}
- else h+=`<div class="stat" style="margin:0 0 6px">Join or create a clan to take part.</div>`;
+ else h+=`<div class="stat" style="margin:0 0 6px">Join or create a clan to take part.</div><button class="btn green big" style="width:100%" data-act="clanNew">➕ Create clan</button>`;
  h+=tog()+`<div class="sect">${m==='p'?'⭐ Clan points ranking':'🏆 Trophy ranking'}</div>`+clanRows(m==='p'?P:T,mc,m);
  if(mc)h+=`<div class="sect">${m==='p'?'⭐ '+mc.name+': clan points today':'🏆 '+mc.name+': trophies'}</div>`+memRows(mc,m);
  return h;
@@ -3906,6 +3905,75 @@ ACT.clanView=function(el){
 ACT.clanSel=function(el){S.cs=el.dataset.m;save();
  if(!$('#modal').classList.contains('hidden')&&S.cvId!=null){ACT.clanView({dataset:{c:S.cvId}});}
  lastHTML.tab='';renderTab();};
+})();
+
+
+// === PATCH: Schüler gehört zum Clan des Lehrers · Spielername · Hinweis-Punkte · Reset-Fix ===
+(function(){
+const MAXM=50;
+const botOf=k=>world.bots.find(b=>'b:'+b.name===k),tro=k=>k==='me'?S.trophies:(botOf(k)||{}).trophies||0;
+const mine=()=>(S.clans||[]).find(c=>c.mem.some(m=>m.k==='me'));
+const redraw=()=>{save();lastHTML.tab='';renderTab();};
+function remove(c,k){c.mem=c.mem.filter(m=>m.k!==k);c.cr=(c.cr||[]).filter(r=>r.k!==k);}
+function syncStudent(){
+ const b=S.stu&&world.bots.find(x=>x.stu);if(!b)return false;
+ const k='b:'+b.name,mc=mine();let ch=false;
+ for(const c of S.clans.slice()){if(c===mc||!c.mem.some(m=>m.k===k))continue;
+  remove(c,k);ch=true;
+  if(!c.mem.length)S.clans.splice(S.clans.indexOf(c),1);
+  else if(c.lead===k)c.lead=c.mem.slice().sort((x,y)=>tro(y.k)-tro(x.k))[0].k;}
+ if(mc){
+  if((mc.ban||[]).includes(k)){mc.ban=mc.ban.filter(x=>x!==k);ch=true;}
+  if(!mc.mem.some(m=>m.k===k)){
+   // Voller Clan: das schwächste Mitglied macht Platz
+   if(mc.mem.length>=MAXM){const w=mc.mem.filter(m=>m.k!=='me'&&m.k!==mc.lead).sort((x,y)=>tro(x.k)-tro(y.k))[0];if(w)remove(mc,w.k);}
+   mc.mem.push({k,t:Date.now()});ch=true;}
+  if(mc.lead===k){mc.lead='me';ch=true;}
+ }
+ return ch;
+}
+for(const a of['clanCreate','clanJoin','clanLeave','clanKick','stuCreate','stuDel']){
+ const f=ACT[a];if(!f)continue;
+ ACT[a]=function(...x){
+  // Beim Entfernen des Schülers auch seinen Clanplatz freigeben
+  const old=a==='stuDel'&&world.bots.find(b=>b.stu);
+  const r=f.apply(this,x);
+  if(old&&!world.bots.includes(old))for(const c of S.clans.slice()){remove(c,'b:'+old.name);if(!c.mem.length)S.clans.splice(S.clans.indexOf(c),1);}
+  if(syncStudent()||old)redraw();
+  return r;};
+}
+const idle=()=>$('#modal').classList.contains('hidden')&&document.activeElement.tagName!=='INPUT';
+setInterval(()=>{if(syncStudent()){save();if((tab==='clan'||tab==='stu')&&idle()){lastHTML.tab='';renderTab();}}},1000);
+syncStudent();
+
+// --- Spielername ändern (oben auf Krone oder Name tippen) ---
+if(S.name==='Du')S.name='You';
+$('#top').addEventListener('click',e=>{if(!e.target.closest('.av,.nm'))return;
+ showModal(`<h2>Your name</h2><input id="plName" type="text" maxlength="16" value="${S.name}" style="width:100%;padding:10px;border-radius:10px;border:0;font:800 15px inherit;margin-bottom:10px"><button class="btn green" style="width:100%" data-act="plSave">Save</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancel</button>`);});
+ACT.plSave=function(){const n=$('#plName').value.replace(/[<>&"]/g,'').trim().slice(0,16);
+ if(n.length<2)return toast('Name too short');
+ if(world.bots.some(b=>b.name.toLowerCase()===n.toLowerCase()))return toast('Name already taken');
+ S.name=n;closeModal();lastHTML={};redraw();toast('👑 Hello, '+n);};
+
+// --- Roter Punkt am Tab, wenn es etwas zu tun gibt ---
+const css=document.createElement('style');
+css.textContent='#nav button{position:relative;min-width:0;padding-left:0;padding-right:0;font-size:10px;white-space:nowrap}#nav button.dotted::after{content:"";position:absolute;top:5px;right:calc(50% - 17px);width:9px;height:9px;border-radius:50%;background:#ff3b3b;border:2px solid #fff}#top .av,#top .nm{cursor:pointer}';
+document.head.appendChild(css);
+function dots(){
+ const now=Date.now(),set=(t,on)=>{const e=document.querySelector('#nav [data-t="'+t+'"]');if(e)e.classList.toggle('dotted',!!on);};
+ const cr=S.crown,mc=mine();
+ set('battle',S.chests.some(c=>c&&(c.ready||(c.at&&now>=c.at)))||!S.free||now>=(S.free.at||0)||(cr&&cr.day===new Date().toDateString()&&cr.n>=10&&!cr.got));
+ set('cards',PLAY_CARDS.some(c=>S.cards[c.id].own&&canUp(S,c.id)));
+ set('clan',mc&&(mc.cr||[]).some(r=>r.k!=='me'&&r.got<r.cap&&!r.don.me&&S.cards[r.id]&&S.cards[r.id].own));
+}
+setInterval(()=>{try{dots();}catch(e){}},1000);dots();
+
+// --- Reset: Backup VOR dem Löschen sichern und wirklich alles zurücksetzen ---
+const ra=ACT.resetAll;
+ACT.resetAll=function(...a){const before=snapshot();
+ S.stu=null;S.free=null;S.crown=null;S.gems=0;S.reqAt=0;S.cyc=0;
+ ra.apply(this,a);store.set(BACKUP_KEY,before);lastHTML={};renderTab();};
+lastHTML={};renderTab();
 })();
 
 </script></body></html>
