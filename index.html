@@ -2710,7 +2710,7 @@ function arrive(){
   if(world.bots.length<BOT_MAX){ACT.botAdd();n++;}S.nextBot+=rn(6e5,3.6e6);}
  if(S.nextBot<=now)S.nextBot=now+rn(6e5,3.6e6);
 }
-setInterval(arrive,5000);setTimeout(arrive,800);
+// (automatische Bot-Erstellung deaktiviert: neue Bots nur noch per Admin-Knopf)
 
 // ---------- 5. Student-Bot ----------
 const stuBot=()=>world.bots.find(b=>b.stu);
@@ -4188,6 +4188,7 @@ Object.assign(ACT,{
  async accLogout(){if(!F)return;await cloudPut(false);await F.U.signOut(F.auth);user=null;setAdmin(false);strip();closeModal();lastHTML={};renderTab();toast('Signed out');}
 });
 
+const rA=ACT.resetAll;ACT.resetAll=function(...a){const r=rA.apply(this,a);if(admin)setTimeout(()=>cloudPut(true),400);return r;};
 // Tippen auf Krone/Name oeffnet das Konto-Menue (statt des alten Namens-Fensters)
 $('#menu').addEventListener('click',e=>{if(!e.target.closest('#top .av,#top .nm'))return;e.stopPropagation();e.preventDefault();ACT.accOpen();},true);
 
