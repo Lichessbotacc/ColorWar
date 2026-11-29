@@ -398,7 +398,7 @@ class Match{
    if(any)this.fx.push({t:'ring',x:u.x,y:u.y,r:62,age:0,dur:.5,col:'#7dffa8'});}}
   if(!c.atk)return;
   u.cd-=dt*sf;u.rt-=dt;
-  if(!alive(u.tgt)||u.rt<=0){const gp=alive(u.tgt)?this.gap(u,u.tgt):1e9,keep=alive(u.tgt)&&gp>=c.minR&&(gp<=u.range+4||u.bOnly||(u.tgt.kind!=='tower'&&gp<Math.max(110,u.range)*1.8));if(!keep){const n=this.findTarget(u);if(n!==u.tgt){u.tgt=n;u.ramp=0;}}u.rt=.3;}
+  if(!alive(u.tgt)||u.rt<=0){const gp=alive(u.tgt)?this.gap(u,u.tgt):1e9,keep=alive(u.tgt)&&gp>=c.minR&&(gp<=u.range+4||(!u.bOnly&&u.tgt.kind!=='tower'&&gp<Math.max(110,u.range)*1.8));if(!keep){const n=this.findTarget(u);if(n!==u.tgt){u.tgt=n;u.ramp=0;}}u.rt=.3;}
   const t=u.tgt;if(!t)return;
   if(this.gap(u,t)<=u.range){
    if(c.ramp)u.ramp+=dt;
@@ -411,8 +411,8 @@ class Match{
   }
  }
  area(team,x,y,r,d,o={}){
-  for(const u of this.units){if(u.team===team||u.hp<=0||u===o.skip)continue;if(u.fly&&!o.air)continue;if(Math.hypot(u.x-x,u.y-y)<=r+u.rad){if(o.stun)u.stun=Math.max(u.stun,o.stun);if(o.slow)u.slow=o.slow;this.hurt(u,d);}}
-  for(const t of this.tw[1-team]){if(t.dead||t===o.skip)continue;if(Math.hypot(t.x-x,t.y-y)<=r+t.rad*.6){if(o.stun)t.stun=Math.max(t.stun,o.stun);this.hurt(t,d*(o.tm!=null?o.tm:1));}}
+  for(const u of this.units){if(u.team===team||u.hp<=0||u===o.skip)continue;if(u.fly&&!o.air)continue;if(Math.hypot(u.x-x,u.y-y)<=r+u.rad){if(o.stun){u.stun=Math.max(u.stun,o.stun);u.tgt=null;u.rt=0;}if(o.slow)u.slow=o.slow;this.hurt(u,d);}}
+  for(const t of this.tw[1-team]){if(t.dead||t===o.skip)continue;if(Math.hypot(t.x-x,t.y-y)<=r+t.rad*.6){if(o.stun){t.stun=Math.max(t.stun,o.stun);t.tgt=null;t.rt=0;}this.hurt(t,d*(o.tm!=null?o.tm:1));}}
  }
  attack(u,t){
   u.lunge=1;const c=u.c;this.sv('atk:'+c.id);let d=u.dmg*(c.charge&&u.charge>2?2:1);
@@ -459,7 +459,7 @@ class Match{
   for(const t of this.tw[en])if(!t.dead&&dist(t,f)<=c.radius+t.rad*.6)tg.push(t);
   if(c.id==='volley'||c.id==='zap'||c.id==='frost'||c.id==='fireball'||c.id==='rocket'){}
   if(c.id==='bolt'){tg.sort((a,b)=>b.hp-a.hp);tg=tg.slice(0,3);f.hits=tg.map(t=>({x:t.x,y:t.y}));}
-  for(const t of tg){const d=c.dmg*f.s*(t.kind==='tower'?.35:1);if(c.stun)t.stun=Math.max(t.stun,c.stun);this.hurt(t,d);}
+  for(const t of tg){const d=c.dmg*f.s*(t.kind==='tower'?.35:1);if(c.stun){t.stun=Math.max(t.stun,c.stun);t.tgt=null;t.rt=0;}this.hurt(t,d);}
  }
  tickSpell(f,dt){
   const c=f.c,en=1-f.team,k=c.kind,inR=u=>u.hp>0&&dist(u,f)<=c.radius+u.rad;f.tick-=dt;
@@ -478,7 +478,7 @@ class Match{
   this.projs=this.projs.filter(p=>!p.dead);
  }
  impact(p){
-  const t=p.tgt;if(alive(t)){if(p.stun)t.stun=Math.max(t.stun,p.stun);if(p.slow&&t.kind==='unit')t.slow=p.slow;this.hurt(t,p.dmg);}
+  const t=p.tgt;if(alive(t)){if(p.stun){t.stun=Math.max(t.stun,p.stun);t.tgt=null;t.rt=0;}if(p.slow&&t.kind==='unit')t.slow=p.slow;this.hurt(t,p.dmg);}
   if(p.splash){this.area(p.team,p.lx,p.ly,p.splash,p.dmg,{skip:t,air:p.hitsAir,stun:p.stun,slow:p.slow,tm:1});
    this.fx.push({t:'ring',x:p.lx,y:p.ly,r:p.splash,age:0,dur:.3,col:p.kind==='fire'?'#ff8a3d':p.kind==='ice'?'#9fe8ff':'#c084fc'});}
  }
@@ -1358,10 +1358,15 @@ document.head.appendChild(st);
 
 // ---- 2. Zielwahl wie Clash Royale: nächstes Ziel (Truppe ODER Turm) in Sichtweite
 Match.prototype.findTarget=function(u){
- const en=1-u.team;let best=null,bd=1e9;const sight=Math.max(110,u.range);
- for(const o of this.units){if(o.team!==en||o.hp<=0)continue;if(u.bOnly&&!o.building)continue;if(o.fly&&!u.hitsAir)continue;const d=this.gap(u,o);if(d<u.c.minR)continue;const dd=d-(o===u.tgt?60:0);if((u.bOnly||d<sight)&&dd<bd){bd=dd;best=o;}}
- if(best&&!u.bOnly){for(const t of this.tw[en]){if(t.dead)continue;const g=this.gap(u,t);if(g<u.c.minR||g>=sight)continue;const dd=g-(t===u.tgt?60:0);if(dd<bd){bd=dd;best=t;}}return best;}
- for(const t of this.tw[en]){if(t.dead)continue;const g=this.gap(u,t);if(g<u.c.minR)continue;const d=g+Math.abs(t.x-u.x)*1.1-(t===u.tgt?60:0);if(d<bd){bd=d;best=t;}}
+ // Clash-Royale-Zielwahl: nächstliegendes gültiges Ziel in Sichtweite (Truppen UND Türme gleichrangig);
+ // Turmjäger (bOnly) sehen nur Gebäude/Türme, mit eigener Sichtweite (Standard 7,5 Felder, Magma Hound 5,5);
+ // kein Ziel in Sicht -> Weg über die eigene Lane zum nächsten Turm.
+ const en=1-u.team,bo=!!u.bOnly,sight=u.c.sight||(bo?(u.c.id==='lava'?110:150):Math.max(110,u.range)),bias=bo?12:60;
+ let best=null,bd=1e9;
+ for(const o of this.units){if(o.team!==en||o.hp<=0)continue;if(bo&&!o.building)continue;if(o.fly&&!u.hitsAir)continue;const d=this.gap(u,o);if(d<u.c.minR||d>=sight)continue;const dd=d-(o===u.tgt?bias:0);if(dd<bd){bd=dd;best=o;}}
+ for(const t of this.tw[en]){if(t.dead)continue;const g=this.gap(u,t);if(g<u.c.minR||g>=sight)continue;const dd=g-(t===u.tgt?bias:0);if(dd<bd){bd=dd;best=t;}}
+ if(best)return best;
+ bd=1e9;for(const t of this.tw[en]){if(t.dead)continue;const g=this.gap(u,t);if(g<u.c.minR)continue;const d=g+Math.abs(t.x-u.x)*1.1-(t===u.tgt?60:0);if(d<bd){bd=d;best=t;}}
  return best;};
 
 // ---- 1./6. Stärkere Bots: Können wird angehoben (weniger Zufallsfehler, schnellere Reaktion)
