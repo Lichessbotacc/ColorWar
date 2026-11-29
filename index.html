@@ -390,7 +390,7 @@ class Match{
   if(!u.landed){u.landed=true;if(c.land){this.area(u.team,u.x,u.y,c.land[1],c.land[0]*u.s,{stun:c.land[2],air:true});this.fx.push({t:'ring',x:u.x,y:u.y,r:c.land[1],age:0,dur:.4,col:'#fff3a0'});}}
   if(u.building){u.hp-=u.maxhp/c.life*dt;if(u.hp<=0){this.kill(u);return;}}
   if(u.rage>0)u.rage-=dt;
-  if(u.stun>0){u.stun-=dt;u.charge=0;u.ramp=0;return;}
+  if(u.stun>0){u.stun-=dt;u.charge=0;u.ramp=0;u.eng=null;return;}
   const sf=(u.slow>0?.65:1)*(u.rage>0?1.35:1);if(u.slow>0)u.slow-=dt;
   if(c.spawner){u.spT-=dt*sf;if(u.spT<=0){u.spT=c.spawner[2];this.spawn(u.team,CARDS[c.spawner[0]],u.x,u.y+(u.team?1:-1)*(u.rad+6),u.lv,c.spawner[1],.4);}}
   if(c.elix){u.exT-=dt;if(u.exT<=0){u.exT=c.elix;this.el[u.team]=Math.min(10,this.el[u.team]+1);this.fx.push({t:'num',x:u.x,y:u.y-22,v:'+1💧',age:0,dur:1.1,team:1,tw:true});}}
@@ -398,9 +398,12 @@ class Match{
    if(any)this.fx.push({t:'ring',x:u.x,y:u.y,r:62,age:0,dur:.5,col:'#7dffa8'});}}
   if(!c.atk)return;
   u.cd-=dt*sf;u.rt-=dt;
-  if(!alive(u.tgt)||u.rt<=0){const gp=alive(u.tgt)?this.gap(u,u.tgt):1e9,keep=alive(u.tgt)&&gp>=c.minR&&(gp<=u.range+4||(!u.bOnly&&u.tgt.kind!=='tower'&&gp<Math.max(110,u.range)*1.8));if(!keep){const n=this.findTarget(u);if(n!==u.tgt){u.tgt=n;u.ramp=0;}}u.rt=.3;}
+  // Festgehalten wird nur, wer sein Ziel schon in Reichweite hatte (u.eng) – alle anderen wählen laufend neu
+  if(!alive(u.tgt)||u.rt<=0){const cur=alive(u.tgt)?u.tgt:null,gp=cur?this.gap(u,cur):1e9,tooNear=c.minR&&gp<c.minR;
+   if(!(cur&&u.eng===cur&&!tooNear&&gp<=u.range+6)){const n=this.findTarget(u);if(n!==u.tgt){u.tgt=n;u.ramp=0;}u.eng=null;}u.rt=.15;}
   const t=u.tgt;if(!t)return;
-  if(this.gap(u,t)<=u.range){
+  const reach=this.gap(u,t);
+  if(reach<=u.range&&!(c.minR&&reach<c.minR)){u.eng=t;
    if(c.ramp)u.ramp+=dt;
    if(u.cd<=0){this.attack(u,t);u.cd=u.atk;u.charge=0;}
   }else if(u.spd>0){
@@ -1356,18 +1359,19 @@ const st=document.createElement('style');
 st.textContent=`input,select{user-select:text;-webkit-user-select:text;font:inherit}.wp{display:flex;flex-direction:column}.wname{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:13px;padding:1px 4px}#wTop .wname{order:-1}.wname .crowns{font-size:16px}.fld{display:block;margin:8px 0 2px;font-size:12px;font-weight:800}.mbox select,.mbox input[type=text]{width:100%;padding:8px;border-radius:10px;border:2px solid #7a68e0;background:#150e40;color:#fff}.mbox input[type=range]{width:100%}.mini{padding:6px 10px;font-size:12px}`;
 document.head.appendChild(st);
 
-// ---- 2. Zielwahl wie Clash Royale: nächstes Ziel (Truppe ODER Turm) in Sichtweite
+// ---- 2. Zielwahl wie Clash Royale
+// Wer noch läuft, nimmt immer das nächste gültige Ziel in Sichtweite (auch frisch platzierte Truppen/Gebäude dazwischen).
+// Wer schon angreift, bleibt dran (Festhalten regelt updUnit). Turmjäger sehen nur Gebäude und Türme.
+// Ist nichts in Sicht: Turm der eigenen Lane, nach dessen Fall der King Tower. Gebäude wählen nur Ziele in Reichweite.
 Match.prototype.findTarget=function(u){
- // Clash-Royale-Zielwahl: nächstliegendes gültiges Ziel in Sichtweite (Truppen UND Türme gleichrangig);
- // Turmjäger (bOnly) sehen nur Gebäude/Türme, mit eigener Sichtweite (Standard 7,5 Felder, Magma Hound 5,5);
- // kein Ziel in Sicht -> Weg über die eigene Lane zum nächsten Turm.
- const en=1-u.team,bo=!!u.bOnly,sight=u.c.sight||(bo?(u.c.id==='lava'?110:150):Math.max(110,u.range)),bias=bo?12:60;
+ const en=1-u.team,bo=!!u.bOnly,still=!(u.spd>0),sight=u.c.sight||(bo?(u.c.id==='lava'?110:150):Math.max(110,u.range));
  let best=null,bd=1e9;
- for(const o of this.units){if(o.team!==en||o.hp<=0)continue;if(bo&&!o.building)continue;if(o.fly&&!u.hitsAir)continue;const d=this.gap(u,o);if(d<u.c.minR||d>=sight)continue;const dd=d-(o===u.tgt?bias:0);if(dd<bd){bd=dd;best=o;}}
- for(const t of this.tw[en]){if(t.dead)continue;const g=this.gap(u,t);if(g<u.c.minR||g>=sight)continue;const dd=g-(t===u.tgt?bias:0);if(dd<bd){bd=dd;best=t;}}
- if(best)return best;
- bd=1e9;for(const t of this.tw[en]){if(t.dead)continue;const g=this.gap(u,t);if(g<u.c.minR)continue;const d=g+Math.abs(t.x-u.x)*1.1-(t===u.tgt?60:0);if(d<bd){bd=d;best=t;}}
- return best;};
+ const test=o=>{const d=this.gap(u,o);if((u.c.minR&&d<u.c.minR)||(still?d>u.range:d>=sight))return;const dd=d-(o===u.tgt?8:0);if(dd<bd){bd=dd;best=o;}};
+ for(const o of this.units){if(o.team!==en||o.hp<=0||(bo&&!o.building)||(o.fly&&!u.hitsAir))continue;test(o);}
+ for(const t of this.tw[en])if(!t.dead)test(t);
+ if(best||still)return best;
+ const lane=this.tw[en][u.x<W/2?0:1],t=lane.dead?this.tw[en][2]:lane;
+ return t.dead?null:t;};
 
 // ---- 1./6. Stärkere Bots: Können wird angehoben (weniger Zufallsfehler, schnellere Reaktion)
 const wpf=World.prototype.profile;
