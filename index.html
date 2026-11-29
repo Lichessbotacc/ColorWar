@@ -1970,7 +1970,7 @@ renderTab=function(){
 
 // ===== CLANS =====
 (function(){
-const MAXM=20,KICK_AFTER=240000;
+const MAXM=50,KICK_AFTER=240000;
 S.clans=Array.isArray(S.clans)?S.clans:[];S.cn=S.cn||1;
 const CN=['Dragon Watch','Tower Titans','Crown Hunters','Elixir Junkies','Kingmaker','Pancake Pack','Night Wolves','Lightning Gang','Ice Guard','Golden Guild','Fire Falcons','Castle Guards','Goblin Gang','Wall Breakers'];
 const BD=['🛡️','⚔️','🐉','🔥','❄️','⚡','🦅','🐺','👑','💎','🌙','☠️'];
@@ -1995,12 +1995,12 @@ function tick(){
   if(b.cc==null)b.cc=.03+Math.random()*.05;
   if(S.clans.length<maxC&&Math.random()<(S.clans.length<2?.4:b.cc)){const used=new Set(S.clans.map(c=>c.name.toLowerCase()));let n=pick(CN),i=2;while(used.has(n.toLowerCase()))n=pick(CN)+' '+(i++);
    mk(k,n,pick(BD),Math.floor(b.trophies*.3/100)*100);}}
- // zu viele Clans: kleinsten Bot-Clan auflösen, Members suchen sich einen anderen
- if(S.clans.length>maxC){const cand=S.clans.filter(c=>c.lead!=='me'&&!c.mem.some(m=>m.k==='me')).sort((a,b)=>a.mem.length-b.mem.length)[0];
+ // (Clans werden nie mehr automatisch aufgelöst)
+ if(false){const cand=S.clans.filter(c=>c.lead!=='me'&&!c.mem.some(m=>m.k==='me')).sort((a,b)=>a.mem.length-b.mem.length)[0];
   if(cand&&cand.mem.length<=8){const ms=cand.mem.slice();S.clans.splice(S.clans.indexOf(cand),1);
    for(const m of ms){const bt=botOf(m.k);if(!bt)continue;const e2=S.clans.filter(c=>c.mem.length<MAXM&&c.req<=bt.trophies&&!c.ban.includes(m.k));if(e2.length)pick(e2).mem.push({k:m.k,t:now});}}}
  // Bot-Anführer werfen nach einer Weile schwache Members raus
- for(const c of S.clans.slice()){if(c.lead==='me'||c.mem.length<4||Math.random()>.04)continue;
+ for(const c of S.clans.slice()){if(c.lead==='me'||c.mem.length<Math.ceil(MAXM*.8)||Math.random()>.04)continue;
   const avg=total(c)/c.mem.length;
   const w=c.mem.filter(m=>m.k!==c.lead&&now-m.t>=KICK_AFTER&&info(m.k).tr<avg*.5).sort((a,b)=>info(a.k).tr-info(b.k).tr)[0];
   if(w)kick(c,w.k);}
@@ -3796,7 +3796,7 @@ const place=c=>tot(c)>0?ranked().filter(x=>tot(x)>0).indexOf(c)+1:0;
 const topOf=c=>c.mem.map(m=>({k:m.k,p:pts(c,m.k)})).sort((a,b)=>b.p-a.p)[0];
 const reward=r=>r>=1&&r<=10?'🎁 '+(globalThis.cwCards?cwCards(r):15*(11-r))+' cards/member':'';
 const fd=s=>globalThis.fdur?fdur(s):Math.round(s)+'s';
-const MAXM=20;
+const MAXM=50;
 // Gesamt-Clanpunkte pro Spieler mitzählen (Tagesstände werden regelmäßig gesichert)
 setInterval(()=>{try{const w=S.cw;if(!w||!w.p)return;const A=S.cwAll=S.cwAll||{},sn=S.cwSnap;
  if(sn&&sn.d!==w.d)S.cwPrev=sn;
@@ -3860,7 +3860,7 @@ const inf=k=>{if(k==='me')return{name:S.name,av:'👑',tr:S.trophies,on:true,me:
 const pts=(c,k)=>{const r=W().p[c.id];return(r&&r.m&&r.m[k])||0;};
 const cp=c=>{const r=W().p[c.id];return r?r.t:0;};
 const ct=c=>c.mem.reduce((s,m)=>s+inf(m.k).tr,0);
-const MAXM=20,medal=i=>['🥇','🥈','🥉'][i]||(i+1);
+const MAXM=50,medal=i=>['🥇','🥈','🥉'][i]||(i+1);
 const fd=s=>globalThis.fdur?fdur(s):Math.round(s)+'s';
 const byP=()=>S.clans.slice().sort((a,b)=>cp(b)-cp(a)||ct(b)-ct(a));
 const byT=()=>S.clans.slice().sort((a,b)=>ct(b)-ct(a)||cp(b)-cp(a));
