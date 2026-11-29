@@ -3592,4 +3592,193 @@ ACT.bot=function(el){
 };
 })();
 
+// === PATCH: Bots kennen das Draw-System, erkennen Vorteil und spielen dann aggressiver ===
+// Einfügen ganz am Ende, direkt VOR </script> (nach dem Bot-Vielfalt-Patch).
+(function(){
+const P=l=>l.reduce((s,u)=>s+pw(u),0);
+const frac=t=>t.dead?0:t.hp/t.maxhp;
+const PRESS={turtle:.6,control:.8,siege:.8,air:1,billig:1.1,rush:1.5,spam:1.35,zange:1.2,schwer:1,beat:1.1,punish:1.1,swarm:1.1,allround:1,chaos:1};
+const lowT=(m,t)=>{const f=m.tw[t];let l=frac(f[0])<=frac(f[1])?0:1;if(f[l].dead)l=1-l;return l;};
+
+// ---- Lage einschätzen: Türme, Kronen, Elixier (geschätzt, nicht geschummelt), Board
+Brain.prototype.lage=function(m,me){
+ const op=1-me,tw=a=>a.reduce((s,x)=>s+frac(x)*(x.type==='k'?.6:1),0);
+ const towers=(tw(m.tw[me])-tw(m.tw[op]))/2.6,crowns=(m.crowns[me]-m.crowns[op])/3;
+ const elx=clamp((m.el[me]-this.est)/6,-1,1);
+ const fr=m.units.filter(u=>u.team===me&&u.hp>0&&!u.building),en=m.units.filter(u=>u.team===op&&u.hp>0&&!u.building);
+ const pm=P(fr),pe=P(en),board=(pm-pe)/(pm+pe+120);
+ return{A:.45*towers+.3*crowns+.15*elx+.1*board,towers,crowns,elx,fr};
+};
+// ---- Draw-System: unentschieden = nichts gewonnen. Bei Gleichstand wächst der Druck bis zur Overtime
+Brain.prototype.drawDruck=function(m,me){
+ const tied=m.crowns[me]===m.crowns[1-me],t=m.t;
+ if(m.ot)return tied?.6+.4*clamp((t-180)/120,0,1):(m.crowns[me]<m.crowns[1-me]?.8:0);
+ if(t<150)return 0;
+ const k=clamp((t-150)/30,0,1);
+ return tied?.5*k:(m.crowns[me]<m.crowns[1-me]?.6*k:0);
+};
+Brain.prototype.vorteil=function(m,me){
+ const b=this.bot||this.pf,t=m.t,op=1-me;if(t<12)return false;
+ const eff=this._eff!=null?this._eff:(this.pf.skill||.5),D=this._dna||(this._dna={});
+ if(D.press==null)D.press=(PRESS[this.persKey]||1)*(.7+.6*Math.random());
+ const L=this.lage(m,me),dp=this.drawDruck(m,me);
+ // Momentum: nach einem zerstörten Turm kurz nachsetzen
+ if(m.crowns[me]>(this._cr||0)){this._cr=m.crowns[me];this._mom=t+15;if(Math.random()<.5)m.emote={team:me,e:'😎',t:2.2};}
+ const mom=t<(this._mom||0)?.25:0,A=L.A+mom;
+ const dt=t-(this._lt||t);this._lt=t;
+ if(A>.25){this._ahT=(this._ahT||0)+dt;if(t>60)this._was=true;}
+ if(Math.random()>.35+.65*eff)return false;           // schwache Bots merken es seltener
+ const thr=this.threat18?this.threat18(m,me):0;if(thr>=60)return false;   // echte Gefahr: normale Verteidigung
+ const g=clamp(Math.max(A,0)+dp,0,1.3)*D.press;if(g<.2)return false;
+ this._prT=(this._prT||0)+dt;
+ const el=m.el[me],tied=m.crowns[me]===m.crowns[op],allIn=tied&&m.ot&&300-t<25;
+ const gate=allIn?1.5:Math.max(2.5,7.8-4.5*clamp(g,0,1.2));
+ if(g>.6)this.cd=Math.min(this.cd,.25);
+ if(el<gate)return false;
+ const hand=m.hand[me].map((id,i)=>({id,i,c:CARDS[id]})),aff=hand.filter(o=>o.c.cost<=el+1e-6);if(!aff.length)return false;
+ const foe=m.tw[op].filter(x=>!x.dead);if(!foe.length)return false;
+ // Fokus: weiter auf denselben angeschlagenen Turm
+ let l=lowT(m,me===0?1:0);l=lowT(m,op);
+ if(this._fl!=null&&!m.tw[op][this._fl].dead&&frac(m.tw[op][this._fl])<frac(m.tw[op][1-this._fl])+.25)l=this._fl;this._fl=l;
+ const front=L.fr.filter(u=>u.spd>0&&!u.fly&&(me===0?u.y<RY+110:u.y>RY-110)).sort((a,c)=>c.hp-a.hp),pushP=P(front);
+ const dps=c=>c.dps*(c.count||1);
+ // 1. Bestehenden Angriff unterstützen
+ if(pushP>=70&&el>=gate-1){
+  const s=aff.filter(o=>o.c.type==='troop'&&!o.c.bOnly&&!o.c.heal&&o.c.cost<=el).sort((a,c)=>dps(c.c)/c.c.cost-dps(a.c)/a.c.cost)[0];
+  if(s){const q=this.off(m,me,s.c,front[0].x<180?0:1,front[0]);if(m.play(me,s.i,q.x,q.y))return true;}
+ }
+ // 2. Chip-Spell auf den schwächsten Prinzessinnenturm bei vollem Elixier
+ if(el>=9.3&&g>.5){const sp=aff.find(o=>o.c.type==='spell'&&!o.c.kind&&!o.c.own&&o.c.dmg>0&&o.c.cost<=3),tg=foe.filter(x=>x.type!=='k').sort((a,c)=>a.hp-c.hp)[0];
+  if(sp&&tg&&m.play(me,sp.i,tg.x,tg.y))return true;}
+ // 3. Neuen Push starten: Tank (hinten) > schneller Turmjäger > bester Wert
+ const tank=aff.find(o=>isTankC(o.c)&&el>=o.c.cost+(allIn?0:1.2)),fw=aff.find(o=>isFastWin(o.c)&&o.c.cost+1<=el);
+ const pk=pushP<70?(tank||fw):null;
+ if(pk){this.lastL=l;const q=this.off(m,me,pk.c,l);if(m.play(me,pk.i,q.x,q.y))return true;}
+ if(pushP<70||el>=9){
+  const v=aff.filter(o=>o.c.type==='troop'&&!o.c.heal&&!o.c.bOnly&&o.c.cost<=el-(allIn?0:.5)).sort((a,c)=>(dps(c.c)+c.c.hp*(c.c.count||1)/10)/c.c.cost-(dps(a.c)+a.c.hp*(a.c.count||1)/10)/a.c.cost)[0];
+  if(v){
+   const q=this.off(m,me,v.c,l);
+   if(m.play(me,v.i,q.x,q.y)){
+    // Zweite Lane bei hoher Überlegenheit oder letzter Chance auf einen Sieg
+    if((g>.9||allIn)&&m.el[me]>=2.5){const o2=m.hand[me].map((id,i)=>({id,i,c:CARDS[id]})).filter(o=>o.c.type==='troop'&&!o.c.heal&&!o.c.bOnly&&o.c.cost<=m.el[me]).sort((a,c)=>a.c.cost-c.c.cost)[0];
+     if(o2&&!m.tw[op][1-l].dead){const q2=this.off(m,me,o2.c,1-l);m.play(me,o2.i,q2.x,q2.y);}}
+    return true;}
+ }}
+ return false;
+};
+// ---- Einbauen: vor die normale Entscheidung schalten
+const pf0=World.prototype.profile;
+World.prototype.profile=function(b){
+ const p=pf0.call(this,b),br=p&&p.brain;
+ try{if(br&&b&&!b.stu&&!br._vtOn){br._vtOn=1;const th=br.think;br.think=function(m,me){try{if(this.vorteil(m,me))return;}catch(e){}return th.call(this,m,me);};}}catch(e){}
+ return p;
+};
+// ---- Lernen: verspielte Führung -> mehr Druck, überzogen und verloren -> etwas weniger
+function learn(b,br,m,me){
+ if(!b||!br||br._vtDone||!br._dna||m.winner===-2||m.winner===undefined)return;br._vtDone=1;
+ const D=br._dna,res=m.winner<0?.5:m.winner===me?1:0;if(D.press==null)return;
+ if(br._was&&res<1)D.press=Math.min(2,D.press+.1);
+ else if((br._prT||0)>20&&res===1)D.press=Math.min(2,D.press+.03);
+ else if((br._prT||0)>25&&res===0)D.press=Math.max(.3,D.press-.06);
+}
+const em=World.prototype.endMatch;
+World.prototype.endMatch=function(m){const r=em.call(this,m);try{[m.A,m.B].forEach((b,i)=>learn(b,m.brains&&m.brains[i],m,i));}catch(e){}return r;};
+const sr=showResult;
+showResult=function(m){const opp=popp;sr(m);try{if(opp&&m&&m.brains)learn(opp,m.brains[1],m,1);}catch(e){}};
+// ---- Bot-Profil
+const ab=ACT.bot;
+ACT.bot=function(el){
+ ab.call(this,el);
+ try{const b=world.bots[+el.dataset.id];if(!b||!b.dna||b.dna.press==null)return;const t=document.querySelector('#modal table');
+  if(t)t.insertAdjacentHTML('afterbegin',`<tr><td>Pressure when ahead</td><td>×${b.dna.press.toFixed(2)} · knows draw rule</td></tr>`);}catch(e){}
+};
+})();
+
+// === PATCH: Humanizer – jeder Bot hat eigene Gewohnheiten bei Platzierung, Verteidigung, Sparen & Support ===
+(function(){
+const hf=s=>{let h=2166136261;for(const ch of String(s)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return(h>>>0)/4294967296;};
+const Dd=me=>me===0?1:-1;
+const ro=c=>c.type==='building'?'build':c.fly?'air':c.range>60?'ranged':(c.count||1)>=3?'swarm':(c.role==='TANK'||c.hp>=1500)?'tank':'melee';
+function HB(br){
+ if(br._hz)return br._hz;
+ const pf=br.pf||{},k=(pf.name||'x')+'|'+(pf.taste|0),r=n=>hf(k+'|hz'+n),g=(a,b,n)=>a+(b-a)*r(n);
+ return br._hz={
+  patience:g(.1,.95,1),support:g(.1,.95,2),rt:g(0,1.6,3),alt:g(.08,.4,5),jit:g(6,38,6),
+  dep:{ranged:g(-30,45,10),melee:g(-25,40,11),tank:g(-30,35,12),swarm:g(-25,35,13),air:g(-30,40,14),build:g(-35,35,15)},
+  cx:{ranged:g(-30,30,20),melee:g(-25,30,21),tank:g(-25,30,22),swarm:g(-25,30,23),air:g(-30,30,24),build:g(-20,20,25)},
+  off:{orig:g(.4,1.6,29),bridge:g(.1,1,30),mid:g(.1,1,31),back:g(.1,1,32),king:g(.05,.6,33),pocket:g(.05,.8,34),center:g(.02,.5,35)}
+ };
+}
+const myHalf=(me,y)=>me===0?clamp(y,RY+RH+10,585):clamp(y,15,RY-RH-10);
+// ---- Verteidigung: Grundplatzierung je Bot verschoben + gelegentlich völlig anderes Muster
+const pl0=Brain.prototype.place;
+Brain.prototype.place=function(m,me,c,cx,cy,rush,tanky){
+ const p=pl0.call(this,m,me,c,cx,cy,rush,tanky);
+ if(c.minR||c.type==='spell'||this.stu)return p;
+ const h=HB(this),d=Dd(me),R=ro(c),ty=me===0?465:135,lx=cx<180?90:270;
+ let x=p.x+(p.x<180?1:-1)*h.cx[R]*.6,y=p.y+d*h.dep[R]*.6;
+ let tdist=999;for(const q of m.tw[me])if(!q.dead)tdist=Math.min(tdist,Math.hypot(cx-q.x,cy-q.y));
+ if(Math.random()<h.alt){
+  const o=['top','front','corner','king'];if(tdist>140&&(me===0?cy<RY+110:cy>RY-110))o.push('block');
+  const a=pick(o);
+  if(a==='top'){x=cx;y=cy+d*rnd(8,22);}
+  else if(a==='front'){x=lx;y=ty-d*rnd(15,45);}
+  else if(a==='corner'){x=lx>180?rnd(300,338):rnd(22,60);y=ty+d*rnd(10,40);}
+  else if(a==='king'){x=180+(lx>180?1:-1)*rnd(10,40);y=me===0?rnd(500,545):rnd(55,100);}
+  else{x=lx;y=RY+d*(RH+rnd(22,45));}
+ }
+ x+=rnd(-1,1)*h.jit;y+=rnd(-1,1)*h.jit*.7;
+ return{x:clamp(x,12,348),y:myHalf(me,y)};
+};
+// ---- Angriff: unterschiedliche Spielorte (Brücke, Mitte, hinten, König, Pocket, Zentrum)
+const off0=Brain.prototype.off;
+Brain.prototype.off=function(m,me,c,l,ref){
+ const p=off0.call(this,m,me,c,l,ref);
+ if(this.stu||c.anywhere||c.type==='spell'||c.type==='building'||(c.bOnly&&c.fly))return p;
+ const h=HB(this),d=Dd(me);
+ if(ref){return{x:clamp(p.x+rnd(-1,1)*(h.jit*.5+8),12,348),y:myHalf(me,p.y+d*rnd(-18,24))};}
+ const R=ro(c),tx=l?270:90,br=me===0?RY+RH+22:RY-RH-22,w=h.off;
+ const wt={orig:w.orig*1.3,bridge:w.bridge*(R==='ranged'?.3:R==='tank'?.35:1),mid:w.mid,back:w.back*(R==='tank'?1+1.5*r01(this):R==='ranged'?1.4:.7),king:w.king,pocket:w.pocket,center:w.center*(R==='tank'?.3:1)};
+ let t=0;for(const k in wt)t+=wt[k];let q=Math.random()*t,s='orig';for(const k in wt){q-=wt[k];if(q<=0){s=k;break;}}
+ const jx=rnd(-1,1)*h.jit*.6;let x=tx+jx,y=p.y;
+ if(s==='bridge')y=br;
+ else if(s==='mid')y=me===0?RY+RH+rnd(45,95):RY-RH-rnd(45,95);
+ else if(s==='back')y=me===0?rnd(500,545):rnd(55,100);
+ else if(s==='king'){x=180+(l?1:-1)*rnd(8,40);y=me===0?rnd(535,562):rnd(38,65);}
+ else if(s==='pocket'){x=l?rnd(205,255):rnd(105,155);y=me===0?RY+RH+rnd(14,42):RY-RH-rnd(14,42);}
+ else if(s==='center'){x=180+rnd(-14,14);y=br+d*rnd(0,20);}
+ return{x:clamp(x,12,348),y:myHalf(me,y)};
+};
+const r01=br=>HB(br).patience;
+// ---- Sparen & Support: nicht jeder Bot macht „Tank abwarten, dann Support dahinter"
+const sv0=Brain.prototype.save;
+Brain.prototype.save=function(m,me){
+ if(this.stu||!this.bigCard)return sv0.call(this,m,me);
+ const h=HB(this),big=this.bigCard(m,me);
+ if(big){const key=big.id+':'+Math.floor(m.t/14);
+  if(!this._sk||this._sk.k!==key){const behind=m.crowns[me]<m.crowns[1-me]?.2:0;this._sk={k:key,skip:Math.random()>clamp(h.patience-behind,.05,.97)};}
+  if(this._sk.skip){const S=m.svs&&m.svs[me];if(m.sv)m.sv[me]=null;return 0;}}
+ return sv0.call(this,m,me);
+};
+const tf0=Brain.prototype.tankFront;
+if(tf0)Brain.prototype.tankFront=function(m,me){return Math.random()<HB(this).support?tf0.call(this,m,me):false;};
+// ---- Reaktionszeit auf Bedrohungen + Support-Fenster
+const th0=Brain.prototype.think;
+Brain.prototype.think=function(m,me){
+ if(!this.stu&&this.pf){
+  const h=HB(this),w=Math.floor(m.t/16);
+  if(this._sw!==w){this._sw=w;this.pf.noSup=Math.random()>h.support;}
+  try{const thr=this.threat18?this.threat18(m,me):0;
+   if(thr>=40){
+    this._lt2=m.t;
+    if(this._ep==null){this._ep=m.t;this._rd=m.t+h.rt*rnd(.2,1);}
+    const near=m.units.some(u=>u.team===1-me&&u.hp>0&&!u.building&&m.tw[me].some(q=>!q.dead&&Math.hypot(u.x-q.x,u.y-q.y)<135));
+    if(m.t<this._rd&&!near)return;
+   }else if(this._ep!=null&&m.t-(this._lt2||0)>2)this._ep=null;
+  }catch(e){}
+ }
+ return th0.call(this,m,me);
+};
+})();
+
 </script></body></html>
