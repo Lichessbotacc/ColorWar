@@ -4085,6 +4085,8 @@ lastHTML={};renderTab();
 (function(){
 const SDK='https://www.gstatic.com/firebasejs/12.10.0/';
 const DB_URL='https://clash-royale-20258-default-rtdb.europe-west1.firebasedatabase.app';
+const ADMIN_EMAILS=['DEINE@EMAIL.de'];   // <-- HIER deine Admin-E-Mail eintragen
+const ADMIN_UIDS=[];                     // <-- optional: User-IDs eintragen
 const ONLY_ADMIN=['botAdd','botDel','resetAsk','resetAll','exportSave','importSave','restoreAsk','restore'];
 let admin=false,F=null,loading=null,checking=Promise.resolve();
 const css=document.createElement('style');
@@ -4100,7 +4102,7 @@ function load(){
   const app=A.initializeApp(cfg),auth=U.getAuth(app),db=D.getDatabase(app,DB_URL);
   let first;const ready=new Promise(r=>first=r);
   U.onAuthStateChanged(auth,user=>{setAdmin(false);
-   checking=(async()=>{if(!user)return;try{const d=await D.get(D.ref(db,'admins/'+user.uid));if(auth.currentUser===user)setAdmin(d.val()===true);}catch(e){console.warn('Admin check failed',e.code||e);}})();
+   checking=(async()=>{if(!user)return;const em=(user.email||'').toLowerCase();if(ADMIN_EMAILS.some(x=>x.toLowerCase()===em)||ADMIN_UIDS.includes(user.uid)){if(auth.currentUser===user)setAdmin(true);return;}try{const d=await D.get(D.ref(db,'admins/'+user.uid));if(auth.currentUser===user)setAdmin(d.val()===true);}catch(e){console.warn('Admin check failed',e.code||e);}})();
    checking.then(first);});
   await ready;return F={auth,U};
  })().catch(e=>{loading=null;throw e;});
@@ -4108,13 +4110,13 @@ function load(){
 const box=h=>showModal(`<h2>🔐 Admin</h2>${h}<button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);
 const note=t=>`<div style="text-align:center;font-size:13px;margin-bottom:10px">${t}</div>`;
 function panel(){const u=F.auth.currentUser;
- if(!u)return box(note('Sign in with your admin account.')+'<button class="btn green" style="width:100%" data-act="admLogin">Sign in with Google</button>');
+ if(!u)return box(note('Sign in with your admin account.')+'<input id="admMail" type="email" placeholder="E-Mail" autocomplete="username" style="width:100%;padding:10px;border-radius:10px;border:0;font:800 15px inherit;margin-bottom:8px;user-select:text;-webkit-user-select:text"><input id="admPw" type="password" placeholder="Passwort" autocomplete="current-password" style="width:100%;padding:10px;border-radius:10px;border:0;font:800 15px inherit;margin-bottom:10px;user-select:text;-webkit-user-select:text"><button class="btn green" style="width:100%" data-act="admLogin">Sign in</button>');
  box(note((admin?'✅ Admin mode is active. Admin buttons are in the Ranks tab.':'This account is not an admin.')+'<br><br>Your user ID:<br><b id="admUid" style="user-select:text;-webkit-user-select:text;word-break:break-all"></b>')+'<button class="btn red" style="width:100%" data-act="admLogout">Sign out</button>');
  $('#admUid').textContent=u.uid;}
 Object.assign(ACT,{
  async admOpen(){box(note('Connecting …'));try{await load();await checking;panel();}catch(e){box(note('Admin login only works on your Firebase Hosting website, with a web app registered in the project.'));}},
  admLogin(){if(!F)return;const{auth,U}=F;
-  U.signInWithPopup(auth,new U.GoogleAuthProvider()).then(async()=>{await checking;lastHTML={};renderTab();panel();}).catch(e=>toast('Sign-in failed: '+String(e.code||'error').replace('auth/','')));},
+  U.signInWithEmailAndPassword(auth,($('#admMail').value||'').trim(),$('#admPw').value||'').then(async()=>{await checking;lastHTML={};renderTab();panel();}).catch(e=>toast('Sign-in failed: '+String(e.code||'error').replace('auth/','')));},
  async admLogout(){if(!F)return;await F.U.signOut(F.auth);lastHTML={};renderTab();panel();}
 });
 if(location.protocol==='https:')load().catch(()=>{});
