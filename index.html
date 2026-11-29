@@ -3460,4 +3460,136 @@ globalThis.loot=function(type,r,title){
 };
 ACT.seqNext=function(){if(!SEQ)return;const p=SEQ.steps[SEQ.i];show(SEQ.i+1);};
 })();
+// === PATCH: Bot-Vielfalt – 28 Spielstile, Deck-Themen und individuelles Spielverhalten pro Bot ===
+// Einfügen ganz am Ende, direkt VOR dem schließenden </script> (nach dem letzten Patch).
+(function(){
+BKEYS.push('dna','dk2'); // Profil + Deck-Stand der Bots werden gespeichert
+const hh=s=>{let h=2166136261;for(const ch of String(s)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return(h>>>0)/4294967296;};
+const R=(b,k)=>hh(b.name+'|'+(b.taste|0)+'|'+k);
+const I=(...a)=>c=>a.includes(c.id);
+const tr=c=>c.type==='troop';
+const dpsT=c=>c.dps*(c.count||1);
+const hpT=c=>c.hp*(c.count||1);
+// T(Name, Stimmungs-Schlüssel, Archetyp, [gate,def,bridge,split,tank,spell], Elixier-Spanne, Karten-Gewicht, Verhaltens-Spannen p, Extras x)
+const T=(n,pk,arch,s,avg,w,p,x)=>({n,pk,arch,st:{gate:s[0],def:s[1],bridge:s[2],split:s[3],tank:s[4],spell:s[5]},avg,w,p:p||{},x:x||{}});
+const TH=[
+ T('Sky Armada','air','balanced',[1,1,.05,.3,.3,1],[2.8,4.6],c=>c.fly?6:c.hitsAir?1.6:.5),
+ T('Skeleton Horde','swarm','bridge',[.4,1,.3,.4,0,1.1],[2.2,3.8],c=>I('bones','army','guards','tomb','graveyard','witch','nwitch','skelknight','bomber')(c)?7:.5),
+ T('Goblin Raiders','billig','cycle',[-.3,1.1,.4,.5,0,.9],[2,3.4],c=>I('goblins','speargob','gang','gobhut','dart','icegob','barrel')(c)?7:.4,{hoard:[0,2]}),
+ T('Giant Tank Stack','schwer','beatdown',[2.8,.9,0,.1,1,.8],[4.4,6],c=>isTankC(c)?6:c.range>=40?2:.6,{hoard:[5,9],react:[1,2.6]}),
+ T('Cheap Cycle Rogue','billig','cycle',[-.9,1.15,.15,.5,0,.9],[1.8,2.9],c=>c.cost<=2?5:c.cost===3?2.5:.1,{react:[.45,1],hoard:[0,1.5]}),
+ T('Bridge Pressure','spam','bridge',[-.5,1.1,.6,.4,0,.7],[2.2,3.6],c=>isFastWin(c)?4:tr(c)&&c.cost<=3?2.4:c.cost>=5?.15:.7,{hoard:[0,2],spamGap:[2.5,5]},{spam:1,spamMax:4}),
+ T('Spell Bait','control','control',[1.6,.8,0,.15,.2,1.7],[2.8,4],c=>c.type==='spell'?4:c.count>=3?3:.9,{spell:[.6,1]},{minS:3,maxS:4}),
+ T('Wall of Buildings','turtle','control',[3.5,1.4,0,.1,.3,1.2],[3.3,4.7],c=>c.type==='building'?5:1,{hoard:[3,8],counter:[.2,.6]},{minB:2,maxB:3}),
+ T('Spawner Factory','turtle','balanced',[2,1.2,0,.2,.3,1],[3.2,4.8],c=>c.spawner?6:c.type==='building'?1.5:1,{hoard:[2,6]},{minB:1,maxB:3}),
+ T('Splash Control','control','control',[1.6,.9,0,.15,.2,1.3],[3.2,4.6],c=>c.splash?4.5:c.count>=3?1.6:.7),
+ T('Marksmen Line','punish','balanced',[1.2,1.1,0,.4,.4,1],[3,4.3],c=>!c.type!=='spell'&&c.range>=50?5:.6,{depth:[10,50]}),
+ T('Melee Brawl','rush','bridge',[-1.5,.9,.5,.3,.2,1],[2.6,4],c=>tr(c)&&c.range<40&&!c.fly?3.5:c.type==='spell'?1:.4,{depth:[-35,0]}),
+ T('Fire & Lightning','allround','balanced',[.9,.95,.08,.25,.5,1],[3,4.2],c=>['fire','zap','beam','magic'].includes(c.proj)?5:1),
+ T('Frost Kingdom','control','control',[1.4,1,.05,.2,.2,1.1],[2.4,3.8],c=>I('icesp','icegob','icegolem','icewiz','frost','poison')(c)?7:.6),
+ T('Legendary Showcase','allround','balanced',[.9,.95,.08,.25,.5,1],[3,4.6],c=>c.rar==='l'?6:c.rar==='e'?2.5:.6),
+ T('Commoner Pride','allround','cycle',[.2,1,.2,.4,.1,.9],[2.3,3.6],c=>c.rar==='c'?4:.25),
+ T('Epic Parade','beat','beatdown',[1.8,1,0,.1,.7,1],[3.6,5],c=>c.rar==='e'?5:.7),
+ T('Glass Cannon','zange','bridge',[.6,.8,.3,.9,0,1],[2.6,4],c=>tr(c)&&dpsT(c)/hpT(c)>.22?4:.7,{depth:[10,50],laneS:[0,.4]}),
+ T('Healing Wall','punish','balanced',[1.4,1.2,0,.2,.3,.9],[3.3,4.6],c=>c.heal?8:hpT(c)>=1000?2:.8),
+ T('Elixir Greed','schwer','beatdown',[2.4,1,0,.1,.6,1],[3.8,5.4],c=>c.elix?8:c.cost>=5?2.5:.6,{hoard:[4,8]},{pump:1}),
+ T('Siege Engineer','siege','siege',[1.8,1.2,0,.1,.2,1],[3,4.4],c=>I('xbow','mortar')(c)?10:c.type==='building'?1.8:c.range>=40?1.6:1,{hoard:[2,6]},{maxB:3}),
+ T('Speed Demons','rush','bridge',[-1,1,.45,.4,0,.9],[2.4,3.8],c=>tr(c)&&c.spd>=30?4:.6,{react:[.45,1.1]}),
+ T('Rage Raider','rush','bridge',[-.5,.95,.4,.3,.2,1.1],[3,4.2],c=>I('rage','lumber','boar','ram','prince','dprince')(c)?6:1),
+ T('Tunnel Sniper','punish','balanced',[.8,1.1,.1,.8,.1,1],[2.8,4.2],c=>I('miner','ninja','lumber','boar','balloon','ram')(c)?6:1,{laneS:[0,.3]}),
+ T('Total Chaos','chaos','balanced',[0,1,.2,.5,.5,1],[2.2,5.2],(c,b)=>.15+4*Math.pow(R(b,'c'+c.id),2),{dump:[.2,.6],jit:[30,90],react:[.4,3]}),
+ T('Defensive Counter','turtle','control',[3,1.4,0,.1,.3,1.2],[3,4.4],c=>c.type==='building'?2.5:c.range>=40?2:hpT(c)>=1200?2:.8,{counter:[.35,.7],hoard:[3,7]}),
+ T('Whirlwind Combo','control','control',[1.4,1,.05,.2,.3,1.3],[3,4.6],c=>I('tornado','exec','bowler','mage','poison','rocket','sparky')(c)?6:.8),
+ T('Heavy Hitters','beat','beatdown',[1.6,1,.05,.2,.5,1],[3.2,5],c=>c.dmg>=300?4:.7)
+];
+const pen=(Tm,d)=>{const cs=d.map(i=>CARDS[i]),a=cs.reduce((s,c)=>s+c.cost,0)/8,sp=cs.filter(c=>c.type==='spell').length,bl=cs.filter(c=>c.type==='building').length;let p=0;
+ if(a<Tm.avg[0])p+=(Tm.avg[0]-a)*10;if(a>Tm.avg[1])p+=(a-Tm.avg[1])*10;
+ const mS=Tm.x.maxS!=null?Tm.x.maxS:3,mB=Tm.x.maxB!=null?Tm.x.maxB:2;
+ if(sp>mS)p+=(sp-mS)*5;if(bl>mB)p+=(bl-mB)*5;if(Tm.x.minS&&sp<Tm.x.minS)p+=(Tm.x.minS-sp)*3;if(Tm.x.minB&&bl<Tm.x.minB)p+=(Tm.x.minB-bl)*3;
+ if(!cs.some(c=>c.hitsAir||c.fly))p+=6;return p;};
+function mkDNA(b){
+ const ti=Math.floor(R(b,'th')*TH.length)%TH.length,Tm=TH[ti],D={ti,th:Tm.n};
+ const rg=(k,def)=>{const a=Tm.p[k]||def;return a[0]+(a[1]-a[0])*R(b,k);};
+ D.hoard=rg('hoard',[0,7]);D.react=rg('react',[.6,2.4]);D.startT=rg('startT',[0,16]);D.depth=rg('depth',[-30,45]);
+ D.laneS=rg('laneS',[0,1]);D.lane=R(b,'ln')<.5?-1:1;D.jit=rg('jit',[0,50]);D.spell=rg('spell',[0,1]);
+ D.counter=rg('counter',[0,.5]);D.late=rg('late',[0,.6]);D.mirror=rg('mirror',[0,.5]);D.dump=rg('dump',[0,.4]);
+ D.pump=(Tm.x.pump||R(b,'pm')<.15)?1:0;D.spam=(Tm.x.spam||R(b,'sp')<.12)?1:0;D.spamGap=rg('spamGap',[3,9]);D.spamMax=Tm.x.spamMax||4;D.keep=rg('keep',[0,3]);
+ D.gateAdd=(R(b,'ga')-.5)*2;D.defMul=.8+.4*R(b,'dm');D.spellMul=.7+.7*R(b,'sm');D.brAdd=(R(b,'bra')-.4)*.3;D.spAdd=(R(b,'spa')-.5)*.5;
+ b.dna=D;return D;
+}
+function build(b){
+ const Tm=TH[b.dna.ti],own=PLAY_CARDS.filter(c=>b.cards[c.id].own);if(own.length<8)return null;
+ const W={};own.forEach(c=>{W[c.id]=Math.max(.03,Tm.w(c,b))*(.75+.5*R(b,c.id))*(1+b.cards[c.id].lvl*.05);});
+ const val=d=>pen(Tm,d)*3-d.reduce((q,id)=>q+Math.log(W[id]),0);
+ let best=null,bv=1e9;
+ for(let k=0;k<200;k++){const pool=own.map(c=>({c,w:W[c.id]*(.5+Math.random())})),d=[];
+  while(d.length<8){const tot=pool.reduce((s,o)=>s+o.w,0);let r=Math.random()*tot,i=0;while(i<pool.length-1&&r>pool[i].w){r-=pool[i].w;i++;}d.push(pool[i].c.id);pool.splice(i,1);}
+  const v=val(d);if(v<bv){bv=v;best=d;}}
+ for(let it=0;it<500&&best;it++){const i=Math.floor(Math.random()*8),n=own[Math.floor(Math.random()*own.length)].id;if(best.includes(n))continue;const d=best.slice();d[i]=n;const v=val(d);if(v<bv){bv=v;best=d;}}
+ return best;
+}
+function dnaDeck(b){
+ if(!b||b.stu)return;if(!b.dna||!TH[b.dna.ti])mkDNA(b);
+ const n=PLAY_CARDS.filter(c=>b.cards[c.id].own).length;
+ const bad=!(Array.isArray(b.deck)&&b.deck.length===8&&b.deck.every(id=>b.cards[id]&&b.cards[id].own));
+ if(b.dk2==null||bad||n>=b.dk2+6){const d=build(b);if(d)b.deck=d;b.dk2=n;}
+}
+const bm=botManage;botManage=function(b){bm(b);try{dnaDeck(b);}catch(e){}};
+try{world.bots.forEach(dnaDeck);}catch(e){}
+
+// ---- Verhalten pro Bot
+function applyDNA(br,b){
+ const D=b.dna,Tm=TH[D.ti];if(!D||!Tm)return;
+ br._dna=D;br._pi=true;br.persKey=Tm.pk;br.persN=Tm.n;br.beh={};br.arch=Tm.arch;
+ const st=Object.assign({},Tm.st);st.gate+=D.gateAdd;st.def*=D.defMul;st.spell*=D.spellMul;st.bridge=clamp(st.bridge+D.brAdd,0,.8);st.split=clamp(st.split+D.spAdd,0,.9);
+ br.st=st;br._hoard=D.hoard;br._mult=clamp((br._mult||1)*D.react,.35,6);
+ const th=br.think;
+ br.think=function(m,me){
+  const d=this._dna,el=m.el[me],t=m.t,op=1-me;let thr=0;try{thr=this.threat18(m,me);}catch(e){}
+  const hand=m.hand[me].map((id,i)=>({id,i,c:CARDS[id]})),aff=hand.filter(o=>o.c.cost<=el+1e-6);
+  const lx=l=>l?270:90,bY=me===0?RY+RH+22:RY-RH-22,bk=me===0?530:70;
+  if(thr<40&&aff.length&&!(m.ot&&t>=240)){
+   if(t<d.startT&&el<9.5)return;
+   if(d.late>0&&t<115&&el<9.6&&Math.random()<d.late)return;
+   if(d.counter>0&&el<9.6&&!m.ot&&Math.random()<d.counter)return;
+   if(d.pump){const pu=aff.find(o=>o.c.elix&&el>=o.c.cost+(t<20?0:1)&&!m.units.some(u=>u.team===me&&u.c.elix&&u.hp>0));if(pu&&m.play(me,pu.i,Math.random()<.5?40:320,me===0?500:100))return;}
+   if(d.spell>.25){const en=m.units.filter(u=>u.team===op&&u.hp>0&&!u.building);
+    for(const o of aff){if(o.c.type!=='spell')continue;const r=this.spellTarget(o.c,en,me);
+     if(r&&r.v/o.c.cost>=2.2-1.5*d.spell&&Math.random()<.5+d.spell*.4&&m.play(me,o.i,r.pos.x,r.pos.y))return;}}
+   if(d.spam&&t>=(this._spT||0)){const f=aff.filter(o=>o.c.type==='troop'&&!o.c.heal&&!o.c.anywhere&&o.c.cost<=d.spamMax&&el-o.c.cost>=d.keep).sort((a,c)=>a.c.cost-c.c.cost)[0];
+    if(f){this._spT=t+d.spamGap*(.7+.6*Math.random());const l=d.laneS>.5?(d.lane>0?1:0):(this._sl=1-(this._sl|0));if(m.play(me,f.i,lx(l),bY))return;}}
+   if(d.mirror>0&&this.eCard&&t-(this.eT||0)<6&&Math.random()<d.mirror*.3){const f=aff.filter(o=>o.c.type==='troop'&&!o.c.heal&&o.c.cost<=el-1).sort((a,c)=>a.c.cost-c.c.cost)[0];
+    this.eCard=null;if(f&&m.play(me,f.i,lx(this.eLane||0),me===0?RY+RH+40:RY-RH-40))return;}
+   if(d.dump>0&&el>=9.6&&Math.random()<d.dump){const f=aff.filter(o=>o.c.type==='troop'&&!o.c.heal);
+    if(f.length){const o=f[Math.floor(Math.random()*f.length)],l=Math.random()<.5?0:1;if(m.play(me,o.i,lx(l),d.depth>10?bk:bY))return;}}
+  }
+  // Platzierung abwandeln: Lane-Vorliebe, Tiefe, Streuung (nur wenn keine akute Bedrohung)
+  const hook=thr<40&&(d.laneS>.15||Math.abs(d.depth)>8||d.jit>6);
+  if(hook)m.play=function(tm,hi,x,y){
+   if(tm===me){const c=CARDS[this.hand[me][hi]];
+    if(c&&c.type==='troop'&&(me===0?y>RY:y<RY)){let nx=x,ny=y;
+     if(Math.random()<d.laneS*.8)nx=d.lane>0?(x<180?360-x:x):(x>180?360-x:x);
+     ny=y+(me===0?1:-1)*d.depth*(.6+.8*Math.random());nx+=(Math.random()*2-1)*d.jit;
+     nx=clamp(nx,10,350);ny=clamp(ny,10,590);
+     if(this.validAt(me,c,nx,ny)){x=nx;y=ny;}}}
+   return Match.prototype.play.call(this,tm,hi,x,y);};
+  try{return th.call(this,m,me);}finally{if(hook)delete m.play;}
+ };
+}
+const pf=World.prototype.profile;
+World.prototype.profile=function(b){
+ const p=pf.call(this,b),br=p&&p.brain;
+ try{if(br&&b&&!b.stu&&!br._dnaOn){br._dnaOn=1;if(!b.dna)mkDNA(b);applyDNA(br,b);}}catch(e){}
+ return p;
+};
+// ---- Bot-Profil: Spielstil anzeigen
+const ab=ACT.bot;
+ACT.bot=function(el){
+ ab.call(this,el);
+ try{const b=world.bots[+el.dataset.id];if(!b||!b.dna)return;const D=b.dna,t=document.querySelector('#modal table');
+  const tag=[D.hoard>5?'spart Elixier':D.hoard<1.5?'spielt sofort':'',D.spam?'Bridge-Spam':'',D.laneS>.6?(D.lane>0?'bevorzugt rechts':'bevorzugt links'):'',D.counter>.35?'wartet auf Gegner':'',D.late>.35?'startet spät':'',D.dump>.25?'wirft Karten raus':'',D.spell>.7?'zaubert gern':'',D.mirror>.3?'spiegelt Gegner':'',D.pump?'Elixier-Pumpe':''].filter(Boolean).join(', ');
+  if(t)t.insertAdjacentHTML('afterbegin',`<tr><td>Bot style</td><td><b>${D.th}</b>${tag?'<br><span class="rs">'+tag+'</span>':''}</td></tr>`);}catch(e){}
+};
+})();
+
 </script></body></html>
