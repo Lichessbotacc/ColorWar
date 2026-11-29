@@ -3866,7 +3866,7 @@ const byP=()=>S.clans.slice().sort((a,b)=>cp(b)-cp(a)||ct(b)-ct(a));
 const byT=()=>S.clans.slice().sort((a,b)=>ct(b)-ct(a)||cp(b)-cp(a));
 const rew=r=>r>=1&&r<=10?'🎁 '+(globalThis.cwCards?cwCards(r):15*(11-r))+' cards/member':'';
 function clanRows(list,mc,mode){
- const key=mode==='t'?ct:cp,shown=list.slice(0,10);let h='';
+ const key=mode==='t'?ct:cp,shown=list.slice();let h='';
  const row=(c,i)=>{const v=key(c),pl=list.indexOf(c)+1,t=c.mem.map(m=>({k:m.k,p:mode==='t'?inf(m.k).tr:pts(c,m.k)})).sort((a,b)=>b.p-a.p)[0];
   return`<div class="row ${mc===c?'me':''}" data-act="clanView" data-c="${c.id}"><div class="rk">${(mode==='t'||v>0)?medal(pl-1):'–'}</div><div class="ra">${c.badge}</div><div style="flex:1;min-width:0"><div class="rn">${c.name}${mc===c?' · your clan':''}</div><span class="rs">${c.mem.length}/${MAXM} members${t&&t.p>0?' · '+(mode==='t'?'🏆 best ':'⭐ best ')+inf(t.k).name+' '+t.p:''}${mode==='p'&&v>0&&pl<=10?'<br>'+rew(pl):''}</span></div><div class="rt ${mode==='p'?'cwp':''}">${mode==='t'?'🏆 '+v:v+' P'}</div></div>`;};
  h+=shown.map(row).join('')||'<div class="stat">No clans yet.</div>';
