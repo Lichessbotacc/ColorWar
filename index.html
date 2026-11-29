@@ -4237,7 +4237,7 @@ ACT.rkSet=function(el){if(!el)return;rk[el.dataset.k]=el.dataset.k==='v'?(el.dat
 setInterval(()=>{if(tab==='rank'&&$('#modal').classList.contains('hidden')&&document.activeElement.tagName!=='INPUT')renderTab();},5000);
 
 // ---- Bots immer online (24/7) ----
-setInterval(()=>{for(const b of world.bots){if(!b.online)b.online=true;}},1000);
+setInterval(()=>{for(const b of world.bots){if(!(b.sessEnd>600))b.sessEnd=3600;if(!(b.left>5))b.left=50;if(!b.online){b.online=true;b.search=null;b.wait=0;b.idle=Math.min(b.idle||0,rnd(1,6));}}},250);
 
 // ---- Suche: zuerst Menschen, Knopf "Pair me with nearest bot" ----
 function ghostBot(h){
