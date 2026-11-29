@@ -4122,7 +4122,7 @@ function fbLoad(){
     if(ADMIN_EMAILS.some(x=>x.toLowerCase()===em)||ADMIN_UIDS.includes(u.uid)){if(auth.currentUser===u)setAdmin(true);return;}
     try{const d=await D.get(D.ref(db,'admins/'+u.uid));if(auth.currentUser===u)setAdmin(d.val()===true);}catch(e){console.warn('Admin check failed',e.code||e);}})();
    checking.then(()=>{strip();first();});});
-  await ready;return F={auth,U,D,db};
+  await ready;F={auth,U,D,db};startPlayers();return F;
  })().catch(e=>{loading=null;throw e;});
 }
 async function need(){if(F)return true;try{await fbLoad();return true;}catch(e){toast('Cannot connect to the account server');return false;}}
@@ -4138,7 +4138,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)cloudPut(fa
 // ---- Leiste unter dem Kopf: Gast-Hinweis ----
 function strip(){let s=$('#accStrip');
  if(!s){s=document.createElement('div');s.id='accStrip';const c=$('#content');c.parentNode.insertBefore(s,c);}
- if(user){s.style.display='none';return;}
+ if(user){s.style.display='none';beat();return;}
  s.style.display='flex';s.innerHTML='👤 Guest · progress only on this device <button class="btn green" data-act="accOpen">Sign in</button>';}
 
 // ---- Fenster ----
@@ -4189,6 +4189,80 @@ Object.assign(ACT,{
 });
 
 const rA=ACT.resetAll;ACT.resetAll=function(...a){const r=rA.apply(this,a);if(admin)setTimeout(()=>cloudPut(true),400);return r;};
+// ---- Ranks: Leaderboard + Online (Alle / nur Menschen) ----
+let humans=[],srvOff=0;const rk={v:'lb',lb:'all',on:'all'};
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function beat(){if(!user||!F)return;
+ try{await F.D.set(F.D.ref(F.db,'players/'+user.uid),{name:S.name,trophies:S.trophies|0,wins:S.wins|0,losses:S.losses|0,lvl:S.lvl|0,ghost:JSON.stringify({deck:S.deck,lv:Object.fromEntries(S.deck.map(id=>[id,S.cards[id].lvl]))}),seen:F.D.serverTimestamp()});}catch(e){console.warn('Presence failed',e.code||e);}}
+setInterval(()=>{if(user&&!document.hidden)beat();},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)beat();});
+function startPlayers(){
+ try{F.D.onValue(F.D.ref(F.db,'.info/serverTimeOffset'),s=>{srvOff=s.val()||0;});}catch(e){}
+ try{F.D.onValue(F.D.query(F.D.ref(F.db,'players'),F.D.orderByChild('trophies'),F.D.limitToLast(200)),snap=>{
+  const a=[];snap.forEach(ch=>{const v=ch.val();if(v&&typeof v==='object'){let g=null;try{g=JSON.parse(v.ghost);}catch(e){}a.push({ghost:g,uid:ch.key,name:String(v.name||'?').slice(0,16),trophies:+v.trophies||0,wins:+v.wins||0,losses:+v.losses||0,lvl:+v.lvl||1,seen:+v.seen||0});}});
+  humans=a;if(tab==='rank'&&$('#modal').classList.contains('hidden'))renderTab();},e=>console.warn('Players list failed',e.code||e));}catch(e){}
+ beat();}
+function people(){
+ const now=Date.now()+srvOff,liveSet=new Set();world.matches.forEach(m=>{liveSet.add(m.A.id);liveSet.add(m.B.id);});
+ const out=[];
+ for(const b of world.bots)out.push({kind:'bot',b,name:b.name,av:b.av,trophies:b.trophies,wins:b.wins,losses:b.losses,lvl:b.lvl,online:!!(b.online||b.inMatch),liveSet});
+ for(const h of humans){if(user&&h.uid===user.uid)continue;out.push({kind:'human',name:h.name,av:'👑',trophies:h.trophies,wins:h.wins,losses:h.losses,lvl:h.lvl,online:now-h.seen<75000});}
+ out.push({kind:'me',name:S.name+' (You)',av:'👑',trophies:S.trophies,wins:S.wins,losses:S.losses,lvl:S.lvl,online:true});
+ return out.sort((a,b)=>b.trophies-a.trophies||b.wins-a.wins);}
+function row(p,i){
+ let st;
+ if(p.kind==='me')st='<span class="rs">👤 That’s you</span>';
+ else if(p.kind==='human')st=`<span class="rs">👤 Human · ${p.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline'} · ${p.wins}W/${p.losses}L · Lv ${p.lvl}</span>`;
+ else{const b=p.b,act=b.act>.65?'very active':b.act>.35?'active':'rarely online';
+  const status=p.liveSet.has(b.id)?'<span class="live">● LIVE</span>'+(globalThis.chMatchOf&&chMatchOf(b.id)?' 🎯 Challenge':''):(b.chT>Date.now()&&!b.inMatch)?'🎯 searching Challenge':b.inMatch?'<span class="live">● in battle</span>':b.online&&b.search!=null?'🔍 searching for opponent':b.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline';
+  st=`<span class="rs">🤖 ${status} · ${act} · ${b.wins}W/${b.losses}L · Lv ${b.lvl}</span>`;}
+ return`<div class="row ${p.kind==='me'?'me':''} ${i===0?'gold1':i===1?'gold2':i===2?'gold3':''}" ${p.kind==='bot'?`data-act="bot" data-id="${p.b.id}"`:''}><div class="rk">${i+1}</div><div class="ra">${p.av}</div><div style="flex:1;min-width:0"><div class="rn">${esc(p.name)}</div>${st}</div><div class="rt">🏆 ${p.trophies}</div></div>`;}
+const st2=document.createElement('style');st2.textContent='.cr{display:flex;align-items:center;gap:4px;padding:6px;margin-bottom:4px;border-radius:8px;background:rgba(0,0,0,.28);font-size:12px;font-weight:800;min-width:0}.cr[data-act]{cursor:pointer}.cr.me{outline:2px solid #ffd54a}';document.head.appendChild(st2);
+const crow=(p,i)=>`<div class="cr ${p.kind==='me'?'me':''}" ${p.kind==='bot'?`data-act="bot" data-id="${p.b.id}"`:''}><span style="min-width:20px;text-align:center;opacity:.85;${i<3?'color:#ffd54a;opacity:1':''}">${i+1}</span><span class="dot ${p.online?'':'off'}"></span><span>${p.kind==='bot'?'🤖':'👤'}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span><span style="white-space:nowrap">🏆${p.trophies}</span></div>`;
+const seg=(key,v,t)=>`<button class="btn ${rk[key]===v?'green':'blue'}" style="flex:1;font-size:13px;padding:8px 4px;min-width:0" data-act="rkSet" data-k="${key}" data-v="${v}">${t}</button>`;
+function list(arr){const L=arr.slice(0,100);return(L.length?L.map(row).join(''):'<div class="stat" style="font-size:12px">Nobody here yet.</div>')+(arr.length>100?`<div class="stat" style="font-size:11px">Top 100 of ${arr.length}</div>`:'');}
+const col=(title,key,arr)=>`<div style="min-width:0"><div class="sect" style="font-size:13px;margin:0 0 6px">${title} · ${arr.length}</div><div style="display:flex;gap:4px;margin-bottom:6px">${seg(key,'all','All players')}${seg(key,'human','Humans')}</div>${list(arr)}</div>`;
+function rankHTML(){
+ const all=people(),lb=rk.lb==='human'?all.filter(p=>p.kind!=='bot'):all;
+ const on=all.filter(p=>p.online&&(rk.on!=='human'||p.kind!=='bot'));
+ return`<div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:92px;text-align:center">🤖 ${world.bots.length} Bots</b><button class="btn green mini" data-act="botAdd">➕</button></div><button class="btn red" style="width:100%;margin-bottom:10px" data-act="resetAsk">🔄 Reset everything</button><div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn blue" style="flex:1" data-act="exportSave">💾 Export</button><button class="btn blue" style="flex:1" data-act="importSave">📂 Import</button></div>${store.get(BACKUP_KEY)?'<button class="btn" style="width:100%;margin-bottom:10px" data-act="restoreAsk">↩️ Restore backup</button>':''}`
+ +`<div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn ${rk.v==='on'?'blue':'green'}" style="flex:1" data-act="rkSet" data-k="v" data-v="lb">🏆 Leaderboard</button><button class="btn ${rk.v==='on'?'green':'blue'}" style="flex:1" data-act="rkSet" data-k="v" data-v="on">🟢 Online Players</button></div>`
+ +(rk.v==='on'?view('Online Players','on',on):view('Leaderboard','lb',lb));}
+const view=(title,key,arr)=>`<div class="sect">${title} · ${arr.length}</div><div style="display:flex;gap:8px;margin-bottom:8px">${seg(key,'all','🌍 All players')}${seg(key,'human','👤 Humans')}</div>${list(arr)}`;
+const rt0=renderTab;
+renderTab=function(){if(tab!=='rank')return rt0();
+ renderTop();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+ setHTML($('#content'),rankHTML(),'tab');};
+ACT.rkSet=function(el){if(!el)return;rk[el.dataset.k]=el.dataset.k==='v'?(el.dataset.v==='on'?'on':'lb'):(el.dataset.v==='human'?'human':'all');lastHTML.tab='';renderTab();};
+setInterval(()=>{if(tab==='rank'&&$('#modal').classList.contains('hidden')&&document.activeElement.tagName!=='INPUT')renderTab();},5000);
+
+// ---- Bots immer online (24/7) ----
+setInterval(()=>{for(const b of world.bots){if(!b.online)b.online=true;}},1000);
+
+// ---- Suche: zuerst Menschen, Knopf "Pair me with nearest bot" ----
+function ghostBot(h){
+ const b=mkBot(0,h.name,true);b.name=h.name;b.av='👑';b.trophies=h.trophies;b.best=Math.max(b.best||0,h.trophies);b.lvl=h.lvl||1;b.wins=h.wins;b.losses=h.losses;b.online=true;b.human=true;
+ const g=h.ghost;if(g&&Array.isArray(g.deck)){const d=g.deck.filter(id=>b.cards[id]);if(d.length===8){for(const id of d){b.cards[id].own=true;b.cards[id].lvl=Math.max(1,+((g.lv||{})[id])||1);}b.deck=d;}}
+ return b;}
+function pickHuman(){
+ const c=humans.filter(h=>(!user||h.uid!==user.uid)&&h.ghost&&Array.isArray(h.ghost.deck)&&h.ghost.deck.length===8);
+ if(!c.length)return null;
+ c.sort((a,b)=>Math.abs(a.trophies-S.trophies)-Math.abs(b.trophies-S.trophies));
+ return c[Math.floor(Math.random()*Math.min(3,c.length))];}
+function foundHuman(){
+ const h=pickHuman(),v=$('#vs');
+ if(!h){const e=$('#searchHint');if(e)e.textContent='No human opponents found yet … you can pair with a bot instead.';if(searching)searching.to=setTimeout(foundHuman,1500);return;}
+ const opp=ghostBot(h);stopSearch();searching={};popp=opp;opp.search=null;
+ v.innerHTML=`<div class="stat" style="font-size:16px">Human opponent found!</div><div class="pl"><div class="p">👑<small>${esc(S.name)}</small><small>🏆 ${S.trophies} · Lv ${S.lvl}</small></div><div class="vsx">VS</div><div class="p">👑<small>${esc(opp.name)} 👤</small><small>🏆 ${opp.trophies} · Lv ${opp.lvl}</small></div></div>`;
+ sfx(300,.4,'sawtooth',.05,300);
+ setTimeout(()=>{searching=null;v.classList.add('hidden');beginMatch(opp);},2200);}
+startBattle=function(){
+ if(searching)return;const v=$('#vs'),t0=performance.now();v.classList.remove('hidden');
+ v.innerHTML=`<div style="font-size:60px">🔍</div><div style="font-size:22px;font-weight:900">Searching for a human opponent …</div><div class="stat" style="font-size:16px">🏆 ${S.trophies} · <span id="searchT">0</span> s</div><div id="searchHint" class="stat" style="font-size:12px;min-height:16px"></div><button class="btn blue" style="margin-bottom:8px" data-act="pairBot">🤖 Pair me with nearest bot</button><button class="btn red" data-act="cancelSearch">Cancel</button>`;
+ const tick=setInterval(()=>{const e=$('#searchT');if(e)e.textContent=Math.floor((performance.now()-t0)/1000);},250);
+ searching={tick,to:setTimeout(foundHuman,rnd(3000,6000))};};
+ACT.pairBot=function(){if(!searching||!searching.to)return;stopSearch();searching={tick:null,to:null};found();};
+
 // Tippen auf Krone/Name oeffnet das Konto-Menue (statt des alten Namens-Fensters)
 $('#menu').addEventListener('click',e=>{if(!e.target.closest('#top .av,#top .nm'))return;e.stopPropagation();e.preventDefault();ACT.accOpen();},true);
 
