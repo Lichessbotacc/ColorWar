@@ -2009,40 +2009,119 @@ function tick(){
 setInterval(tick,3000);setTimeout(tick,1000);
 const membersHTML=(c,canKick)=>c.mem.map(m=>({m,i:info(m.k)})).sort((a,b)=>b.i.tr-a.i.tr).map(({m,i},n)=>`<div class="row ${i.me?'me':''}" style="cursor:default"><div class="rk">${n+1}</div><div class="ra">${i.av}</div><div style="flex:1;min-width:0"><div class="rn">${m.k===c.lead?'👑 ':''}${i.name}</div><span class="rs">${i.on?'<span class="dot"></span>online':'<span class="dot off"></span>offline'}</span></div><div class="rt">🏆 ${i.tr}</div>${!i.me&&i.on&&clanOf('me')===c?`<button class="btn blue mini" data-act="clanFriend" data-k="${m.k}">⚔️</button>`:''}${canKick&&m.k!==c.lead&&!i.stu?`<button class="btn red mini" data-act="clanKick" data-c="${c.id}" data-k="${m.k}">🥾</button>`:''}</div>`).join('');
 const head=c=>`<div class="arena" style="background:linear-gradient(#5a48c8,#2a1f70)"><div style="font-size:46px">${c.badge}</div><div class="an">${c.name}</div><div class="sub">${c.mem.length}/${MAXM} Members · 🏆 ${total(c)} · Join from ${c.req} 🏆</div></div>`;
-// --- Cards anfordern & spenden ---
-const RC={c:{g:1,xp:1},r:{g:10,xp:10},e:{g:100,xp:100}},CD=120000,EXP=1200000;
+// --- Karten anfordern & spenden (Regeln wie Clash Royale) ---
+const HOUR=3600e3,CD=7*HOUR,EXP=7*HOUR,GEMSTEP=600e3;
+// Werte je Arena 1..10 (Index = Arena - 1)
+const REQ={c:[10,10,10,20,20,20,30,30,30,40],r:[1,1,1,2,2,2,3,3,3,4]};
+REQ.e=REQ.r;                                   // Epic-Anfrage = so viele wie Rare
+const GIVE={c:[1,2,3,4,4,4,6,6,6,8]};          // pro Anfrage und Spender; Rare & Epic immer 1
+const DAY=[90,90,90,180,180,180,270,270,270,360]; // Tageslimit: Common zählt 1, Rare/Epic 10
+const REW={c:{g:5,xp:1,u:1},r:{g:50,xp:10,u:10},e:{g:500,xp:10,u:10}};
+BKEYS.push('reqAt','epD','dd','dw');
 const arOf=k=>{const a=k==='me'?S:botOf(k);return a?arenaFor(a.best||a.trophies||0).i:0;};
-// Anfrage-Limit richtet sich nach der Arena des Anfragenden, Spendenmenge nach der Arena des Spenders
-const rcOf=(rar,k)=>{const b=RC[rar];if(!b)return null;const m=1+arOf(k)*.5;return Object.assign({},b,rar==='c'?{cap:Math.round(20*m),per:Math.round(5*m)}:rar==='r'?{cap:Math.round(3*m),per:Math.max(1,Math.round(m*.8))}:{cap:Math.max(1,Math.floor(m/2)),per:1});};
+const tier=k=>clamp(arOf(k),1,10)-1;
+const reqCap=(rar,k)=>REQ[rar]?REQ[rar][tier(k)]:0;
+const perOf=(rar,k)=>rar==='c'?GIVE.c[tier(k)]:1;
+const dayLim=k=>DAY[tier(k)];
 const acc=k=>k==='me'?S:botOf(k);
-function donate(r,dk){const rc=rcOf(CARDS[r.id].rar,dk),a=acc(dk),t=acc(r.k);if(!rc||!a||!t||!a.cards[r.id]||!a.cards[r.id].own||!t.cards[r.id])return 0;
- const n=Math.min(rc.per,r.cap-r.got);if(n<=0||r.don[dk])return 0;r.got+=n;r.don[dk]=n;if(r.got>=r.cap)r.fin=Date.now();
- a.gold+=n*rc.g;addXp(a,n*rc.xp);t.cards[r.id].copies+=n;
- if(r.k==='me'&&dk!=='me'){const i=info(dk);toast('🃏 '+(i?i.name:'Clan member')+' donated '+n+'× '+CARDS[r.id].name);}return n;}
+const today=()=>new Date(Date.now()).toDateString();
+const epicDay=()=>new Date(Date.now()).getDay()===0;
+const week=()=>Math.floor((Math.floor(Date.now()/864e5)+4)/7);  // Wochenwechsel: Sonntag 00:00 GMT
+const dayRec=a=>a.dd&&a.dd.d===today()?a.dd:(a.dd={d:today(),n:0});
+const wkRec=a=>a.dw&&a.dw.w===week()?a.dw:(a.dw={w:week(),g:0,r:0});
+const wkGet=a=>a&&a.dw&&a.dw.w===week()?a.dw:{g:0,r:0};
+// Charakter: ob ein Bot gern spendet (fest pro Bot)
+const CHAR=[{i:'🙅',n:'Stingy',p:.04,f:.2},{i:'😒',n:'Reluctant',p:.25,f:.35},{i:'🙂',n:'Fair',p:.6,f:.65},{i:'😊',n:'Generous',p:.88,f:.9},{i:'🤩',n:'Super donor',p:.98,f:1}];
+function charOf(b){let h=2166136261;for(const ch of 'don:'+b.name)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;const x=(h%1000)/1000;return CHAR[x<.15?0:x<.35?1:x<.65?2:x<.85?3:4];}
+function logC(c,txt,key){c.log=c.log||[];const o=key&&c.log.find(e=>e.key===key);if(o)c.log.splice(c.log.indexOf(o),1);c.log.unshift({t:Date.now(),txt,key});c.log.length=Math.min(c.log.length,25);}
+// '' = Spende möglich, sonst der Grund
+function blocked(r,dk){
+ const cd=CARDS[r.id],a=acc(dk);if(!cd||!a||!acc(r.k)||r.k===dk)return 'Not possible';
+ if(r.got>=r.cap)return 'Request full';
+ const d=a.cards[r.id];if(!d||!d.own)return 'Card not found yet';
+ if((r.don[dk]||0)>=perOf(cd.rar,dk))return 'Max for this request';
+ if(d.lvl<RAR[cd.rar].max&&d.copies<1)return 'No spare cards';
+ if(dayRec(a).n+REW[cd.rar].u>dayLim(dk))return 'Daily limit reached';
+ return '';
+}
+// Spendet genau eine Karte
+function donate(c,r,dk){
+ if(blocked(r,dk))return 0;
+ const cd=CARDS[r.id],rw=REW[cd.rar],a=acc(dk),t=acc(r.k),d=a.cards[r.id],maxed=d.lvl>=RAR[cd.rar].max;
+ if(!maxed){d.copies--;a.gold+=rw.g;}          // Max-Level-Karten: gratis, aber nur XP
+ addXp(a,rw.xp);t.cards[r.id].copies++;
+ r.got++;r.don[dk]=(r.don[dk]||0)+1;if(r.got>=r.cap)r.fin=Date.now();
+ dayRec(a).n+=rw.u;wkRec(a).g++;wkRec(t).r++;
+ const from=info(dk),to=info(r.k);
+ logC(c,`${from.av} <b>${from.name}</b> donated ${r.don[dk]}× ${cd.name} to <b>${to.name}</b>`,dk+'>'+r.k+':'+r.t);
+ return 1;
+}
+const canRequest=(a,x)=>x.rar!=='l'&&REQ[x.rar]&&a.cards[x.id]&&a.cards[x.id].own&&a.cards[x.id].lvl<RAR[x.rar].max&&(x.rar!=='e'||(epicDay()&&a.epD!==today()));
+function addRequest(c,k,id){const a=acc(k),rar=CARDS[id].rar,now=Date.now();
+ c.cr=(c.cr||[]).filter(r=>r.k!==k);c.cr.push({v:2,k,id,cap:reqCap(rar,k),got:0,don:{},dec:{},t:now});
+ a.reqAt=now+CD;if(rar==='e')a.epD=today();
+ const i=info(k);logC(c,`${i.av} <b>${i.name}</b> requested ${CARDS[id].name}`);}
 function botCards(now){let ch=false;
- for(const c of S.clans){c.cr=(c.cr||[]).filter(r=>now-r.t<EXP&&!(r.fin&&now-r.fin>60000));
+ for(const c of S.clans){
+  c.cr=(c.cr||[]).filter(r=>r.v===2&&now-r.t<EXP&&!(r.fin&&now-r.fin>600e3));
+  // Verlauf: Beitritte und Austritte
+  const ks=c.mem.map(m=>m.k);
+  if(c.seen){for(const k of ks)if(!c.seen.includes(k)){const i=info(k);if(i)logC(c,`➡️ <b>${i.name}</b> joined the clan`);ch=true;}
+   for(const k of c.seen)if(!ks.includes(k)){logC(c,`⬅️ <b>${k==='me'?S.name:k.slice(2)}</b> left the clan`);ch=true;}}
+  c.seen=ks;
   for(const m of c.mem){const b=botOf(m.k);if(!b||!b.online||b.inMatch)continue;
-   if(!c.cr.some(r=>r.k===m.k)&&now>(b.reqAt||0)&&Math.random()<.06){
-    const cs=PLAY_CARDS.filter(x=>x.rar!=='l'&&b.cards[x.id]&&b.cards[x.id].own&&b.cards[x.id].lvl<RAR[x.rar].max);
-    cs.sort((x,y)=>((b.deck.includes(y.id)?1:0)-(b.deck.includes(x.id)?1:0))||((need(y.id,b.cards[y.id].lvl)-b.cards[y.id].copies)-(need(x.id,b.cards[x.id].lvl)-b.cards[x.id].copies)));
-    const pk=cs.filter(x=>need(x.id,b.cards[x.id].lvl)>b.cards[x.id].copies)[0];
-    b.reqAt=now+CD*(2+Math.random()*4);
-    if(pk){c.cr.push({k:m.k,id:pk.id,cap:rcOf(pk.rar,m.k).cap,got:0,don:{},t:now});ch=true;}}}
-  for(const r of c.cr){if(r.got>=r.cap)continue;
-   for(const m of c.mem){if(m.k===r.k||r.don[m.k]||r.got>=r.cap)continue;const b=botOf(m.k);if(!b||!b.online||Math.random()>.07)continue;
-    if(donate(r,m.k))ch=true;}}}
+   if(b.reqAt==null||b.reqAt>now+CD)b.reqAt=now+Math.random()*600e3;
+   if(now<b.reqAt||c.cr.some(r=>r.k===m.k&&r.got<r.cap)||Math.random()>.06)continue;
+   const cs=PLAY_CARDS.filter(x=>canRequest(b,x));
+   const wantE=Math.random()<.35;const score=x=>(x.rar==='e'?(wantE?4:-4):0)+(b.deck.includes(x.id)?2:0)+(need(x.id,b.cards[x.id].lvl)>b.cards[x.id].copies?1:0)+Math.random();
+   const best=cs.map(x=>[score(x),x]).sort((p,q)=>q[0]-p[0])[0];
+   if(best){addRequest(c,m.k,best[1].id);ch=true;}}
+  for(const r of c.cr){if(r.got>=r.cap)continue;r.dec=r.dec||{};
+   for(const m of c.mem){const b=botOf(m.k);if(m.k===r.k||!b||!b.online||b.inMatch||r.got>=r.cap)continue;
+    if(b.deck.includes(r.id))continue;        // Bots spenden nur Karten, die sie selbst nicht spielen
+    if(r.dec[m.k]===0||blocked(r,m.k))continue;
+    const q=charOf(b);if(Math.random()>.02+.1*q.p)continue;
+    if(r.dec[m.k]==null){ // einmal pro Anfrage entscheiden
+     r.dec[m.k]=Math.random()<q.p?Math.max(1,Math.round(perOf(CARDS[r.id].rar,m.k)*q.f)):0;}
+    while((r.don[m.k]||0)<r.dec[m.k]&&donate(c,r,m.k))ch=true;}}}
  if(ch){save();if(tab==='clan'&&$('#modal').classList.contains('hidden'))renderTab();}}
-function cardsHTML(c){const now=Date.now(),mine=(c.cr||[]).some(r=>r.k==='me');
- let h='<div class="sect">🃏 Card requests</div>';
- if(!mine)h+=now<(S.reqAt||0)?`<div class="stat">Next request in ${Math.ceil((S.reqAt-now)/1000)} s</div>`:'<button class="btn blue" style="width:100%" data-act="clanReqAsk">🃏 Request cards</button>';
- h+=(c.cr||[]).slice().sort((a,b)=>(a.got>=a.cap)-(b.got>=b.cap)||b.t-a.t).map(r=>{const cd=CARDS[r.id],i=info(r.k)||{name:'?',av:'👤'},full=r.got>=r.cap,have=S.cards[r.id]&&S.cards[r.id].own;
-  const can=r.k!=='me'&&!full&&!r.don.me&&have;
-  return`<div class="row" style="cursor:default"><div style="flex:none;width:44px;height:44px"><img src="${pic(r.id)}" alt="" style="width:44px;height:44px;object-fit:contain"></div><div style="flex:1;min-width:0"><div class="rn">${cd.name}</div><span class="rs">${i.av} ${r.k==='me'?'You':i.name} · ${r.got}/${r.cap}</span></div>${can?`<button class="btn green mini" data-act="clanDon" data-k="${r.k}">Donate</button>`:full?'<span class="rs">✅ full</span>':r.don.me?'<span class="rs">gespendet</span>':''}</div>`;}).join('')||'<div class="stat">No requests – request cards!</div>';
+// --- Ordner "My Clan" ---
+const dur=ms=>{const m=Math.ceil(ms/60000);return m>=60?Math.floor(m/60)+'h '+(m%60)+'m':m+'m';};
+const ago=t=>{const m=Math.floor((Date.now()-t)/60000);return m<1?'now':m<60?m+'m':m<1440?Math.floor(m/60)+'h':Math.floor(m/1440)+'d';};
+const bar=(v,max,txt)=>`<div class="bar"><i style="width:${Math.min(100,v/max*100)}%"></i><span>${txt}</span></div>`;
+function requestsHTML(c){const now=Date.now(),wait=(S.reqAt||0)-now;
+ let h=`<div class="sect">🃏 Card requests${epicDay()?' <span class="chip">💜 Epic Sunday</span>':''}</div>`;
+ if(wait>0)h+=`<div class="stat" style="margin:0 0 6px">Next request in ${dur(wait)}</div><button class="btn blue" style="width:100%;margin-bottom:8px" data-act="clanSkip">Request now · ${Math.ceil(wait/GEMSTEP)} 💎</button>`;
+ else h+='<button class="btn blue" style="width:100%;margin-bottom:8px" data-act="clanReqAsk">🃏 Request cards</button>';
+ const list=(c.cr||[]).filter(r=>r.v===2&&(r.got<r.cap||r.k==='me')).sort((a,b)=>(a.got>=a.cap)-(b.got>=b.cap)||(b.k==='me')-(a.k==='me')||b.t-a.t);
+ h+=list.map(r=>{const cd=CARDS[r.id],i=info(r.k)||{name:'?',av:'👤'},me=r.k==='me',why=me?'':blocked(r,'me'),d=S.cards[r.id]||{},maxed=d.own&&d.lvl>=RAR[cd.rar].max;
+  return`<div class="row ${me?'me':''}" style="cursor:default"><div style="flex:none;width:44px;height:44px"><img src="${pic(r.id)}" alt="" style="width:44px;height:44px;object-fit:contain"></div><div style="flex:1;min-width:0"><div class="rn">${i.av} ${i.name}</div><span class="rs">${cd.name} · ${RN2[cd.rar]} · ${dur(r.t+EXP-now)} left</span>${bar(r.got,r.cap,r.got+' / '+r.cap)}${me?'':`<span class="rs">You gave ${r.don.me||0}/${perOf(cd.rar,'me')} · ${maxed?'max level (XP only)':'you have '+(d.own?d.copies:0)}</span>`}</div>${me?'':!why?`<button class="btn green mini" data-act="clanDon" data-k="${r.k}">Donate<br>+${maxed?0:REW[cd.rar].g}🪙</button>`:`<span class="rs" style="max-width:76px;text-align:right">${why}</span>`}</div>`;}).join('')||'<div class="stat">No open requests right now.</div>';
  return h;}
+const RN2={c:'Common',r:'Rare',e:'Epic'};
+function myClanHTML(c){
+ const w=wkGet(S),d=dayRec(S),lim=dayLim('me'),week_=c.mem.reduce((s,m)=>s+wkGet(acc(m.k)).g,0);
+ const mems=c.mem.map(m=>({m,i:info(m.k),a:acc(m.k)})).filter(o=>o.i).sort((x,y)=>y.i.tr-x.i.tr);
+ const sub=['mem','log'].includes(S.cm)?S.cm:'don';
+ const open_=(c.cr||[]).filter(r=>r.v===2&&r.k!=='me'&&r.got<r.cap).length;
+ const tabs=`<div style="display:flex;gap:6px;margin:10px 0">${[['don','🃏 Donations'+(open_?' ('+open_+')':'')],['mem','👥 Members'],['log','💬 Activity']].map(([k,t])=>`<button class="btn ${sub===k?'green':'blue'}" style="flex:1;padding:8px 2px;font-size:12px" data-act="clanSub" data-m="${k}">${t}</button>`).join('')}</div>`;
+ const donHTML=`<div class="row" style="cursor:default;display:block"><div class="rn">Your donations today</div>${bar(d.n,lim,d.n+' / '+lim)}<span class="rs">This week: ⬆️ ${w.g} donated · ⬇️ ${w.r} received</span></div>
+ <button class="btn" style="width:100%" data-act="clanRules">ℹ️ Donation rules</button>`+requestsHTML(c);
+ const logHTML=((c.log||[]).map(e=>`<div class="stat" style="margin:0 0 4px;text-align:left;font-size:12px">${e.txt} <span style="opacity:.6">· ${ago(e.t)}</span></div>`).join('')||'<div class="stat">Nothing happened yet.</div>');
+ const memHTML=`<div class="sect">👥 Members (${mems.length}/${MAXM})</div>`+mems.map(({m,i,a},n)=>{const q=!i.me&&charOf(a),x=wkGet(a);
+  return`<div class="row ${i.me?'me':''}" style="cursor:default"><div class="rk">${n+1}</div><div class="ra">${i.av}</div><div style="flex:1;min-width:0"><div class="rn">${i.name}</div><span class="rs">${m.k===c.lead?'👑 Leader':i.stu?'🎓 Student':'Member'} · ${i.on?'<span class="dot"></span>online':'<span class="dot off"></span>offline'}<br>⬆️ ${x.g} · ⬇️ ${x.r}${q?' · '+q.i+' '+q.n:''}</span></div><div class="rt">🏆 ${i.tr}</div>${!i.me&&i.on?`<button class="btn blue mini" data-act="clanFriend" data-k="${m.k}">⚔️</button>`:''}${c.lead==='me'&&!i.me&&!i.stu?`<button class="btn red mini" data-act="clanKick" data-c="${c.id}" data-k="${m.k}">🥾</button>`:''}</div>`;}).join('');
+ return head(c)+`<div class="stat" style="margin:0 0 8px">🤝 ${week_} cards donated this week</div>`+tabs+(sub==='mem'?memHTML+`<button class="btn red" style="width:100%;margin-top:10px" data-act="clanLeaveAsk">Leave clan</button>`:sub==='log'?logHTML:donHTML);
+}
+const folder=()=>S.cf==='all'?'all':'my';
+const folders=()=>`<div id="clFold" style="display:flex;gap:8px;margin-bottom:10px">${[['my','🏠 My Clan'],['all','⚔️ Wars & Clans']].map(([f,t])=>`<button class="btn ${folder()===f?'green':'blue'}" style="flex:1" data-act="clanFolder" data-f="${f}">${t}</button>`).join('')}</div>`;
+globalThis.clanUI={
+ render(){const c=clanOf('me');
+  setHTML($('#content'),folders()+(c?myClanHTML(c):'<div class="stat" style="margin:10px 0">You are not in a clan yet. Create one or join one under “Wars &amp; Clans”.</div><button class="btn green big" style="width:100%" data-act="clanNew">➕ Create clan</button>'),'tab');},
+ folder,folders,
+ canGive(){const c=clanOf('me');return!!c&&(c.cr||[]).some(r=>r.v===2&&r.k!=='me'&&!blocked(r,'me'));}
+};
 function clanTab(){
  const my=clanOf('me');let h='';
- if(my)h+=cardsHTML(my)+`<div class="sect">Members${my.lead==='me'?' <span class="chip">🥾 = kick</span>':''}</div>`+membersHTML(my,my.lead==='me')+`<button class="btn red" style="width:100%;margin-top:10px" data-act="clanLeaveAsk">🚪 Leave clan</button>`;
-  const oth=S.clans.filter(c=>c!==my).sort((a,b)=>total(b)-total(a));
+ const oth=S.clans.filter(c=>c!==my).sort((a,b)=>total(b)-total(a));
  h+=`<div class="sect">${my?'Other Clans':'Join clans'} (${oth.length})</div>`+(oth.length?oth.map(c=>`<div class="row" data-act="clanView" data-c="${c.id}"><div class="ra">${c.badge}</div><div style="flex:1;min-width:0"><div class="rn">${c.name}</div><span class="rs">${c.mem.length>=MAXM?'voll · ':''}${c.mem.length}/${MAXM} · from ${c.req} 🏆</span></div><div class="rt">🏆 ${total(c)}</div></div>`).join(''):'<div class="stat">No clans yet – they will form on their own shortly.</div>');
  return h;
 }
@@ -2054,23 +2133,29 @@ Object.assign(ACT,{
  clanNew(){if(clanOf('me'))return;showModal(`<h2>Create clan</h2><div style="display:flex;flex-direction:column;gap:8px"><input id="clName" maxlength="16" placeholder="Clan name (3–16 characters)" style="padding:10px;border-radius:10px;border:0;font:800 15px inherit"><input id="clReq" type="number" min="0" max="9999" value="0" placeholder="Min. trophies" style="padding:10px;border-radius:10px;border:0;font:800 15px inherit"><select id="clBadge" style="padding:10px;border-radius:10px;border:0;font:800 18px inherit">${BD.map(b=>`<option>${b}</option>`).join('')}</select><button class="btn green" data-act="clanCreate">Create</button><button class="btn" data-act="clanClose">Cancel</button></div>`);},
  clanCreate(){const n=$('#clName').value.replace(/[<>&"]/g,'').trim(),req=Math.max(0,Math.min(9999,Math.floor(+$('#clReq').value)||0));
   if(n.length<3)return toast('Name too short');if(S.clans.some(c=>c.name.toLowerCase()===n.toLowerCase()))return toast('Name already taken');
-  mk('me',n,$('#clBadge').value,req);closeModal();redraw();toast('🛡️ Clan created');},
+  mk('me',n,$('#clBadge').value,req);S.cf='my';closeModal();redraw();toast('🛡️ Clan created');},
  clanClose(){closeModal();},
  clanView(el){const c=byId(+el.dataset.c);if(!c)return;const can=!clanOf('me')&&c.mem.length<MAXM&&c.req<=S.trophies&&!c.ban.includes('me');
   showModal(`<h2>${c.badge} ${c.name}</h2><div style="text-align:center;font-size:13px;margin-bottom:8px">${c.mem.length}/${MAXM} Members · 🏆 ${total(c)} · from ${c.req} 🏆</div><div style="max-height:45vh;overflow:auto">${membersHTML(c,false)}</div>${clanOf('me')?'':can?`<button class="btn green" style="width:100%;margin-top:8px" data-act="clanJoin" data-c="${c.id}">Join</button>`:`<div class="stat">${c.ban.includes('me')?'You were kicked from here.':c.mem.length>=MAXM?'Clan is full.':'You need at least '+c.req+' 🏆.'}</div>`}<button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);},
  clanJoin(el){const c=byId(+el.dataset.c);if(!c||clanOf('me'))return;if(c.mem.length>=MAXM)return toast('Clan is full');if(c.req>S.trophies||c.ban.includes('me'))return toast('Cannot join');
   c.mem.push({k:'me',t:Date.now()});closeModal();redraw();toast('Welcome to '+c.name+'!');},
  clanKick(el){const c=byId(+el.dataset.c),k=el.dataset.k;if(!c||c.lead!=='me'||k==='me')return;const i=info(k);if(i&&i.stu)return toast('🎓 Your student stays with you');kick(c,k);redraw();toast('🥾 '+(i?i.name:'Players')+' kicked');},
- clanReqAsk(){const c=clanOf('me');if(!c)return;if((c.cr||[]).some(r=>r.k==='me'))return toast('You already have a request');if(Date.now()<(S.reqAt||0))return toast('Not ready yet');
-  const ids=PLAY_CARDS.filter(x=>x.rar!=='l'&&S.cards[x.id].own&&S.cards[x.id].lvl<RAR[x.rar].max);
+ clanReqAsk(){const c=clanOf('me');if(!c)return;if(Date.now()<(S.reqAt||0))return toast('Not ready yet');
+  const ids=PLAY_CARDS.filter(x=>canRequest(S,x));
   if(!ids.length)return toast('No card can be requested');
-  ids.sort((x,y)=>((S.deck.includes(y.id)?1:0)-(S.deck.includes(x.id)?1:0)));
-  showModal(`<h2>Request card</h2><div style="max-height:55vh;overflow:auto"><div class="grid">${ids.map(x=>{const d=S.cards[x.id];return`<div data-act="clanReq" data-id="${x.id}">${cardHTML(x.id,d.lvl)}<div class="rs" style="text-align:center">${d.copies}/${need(x.id,d.lvl)}</div></div>`;}).join('')}</div></div><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`);},
- clanReq(el){const c=clanOf('me'),id=el.dataset.id,cd=CARDS[id];if(!c||!cd||cd.rar==='l'||!S.cards[id]||!S.cards[id].own)return;
-  c.cr=c.cr||[];if(c.cr.some(r=>r.k==='me')||Date.now()<(S.reqAt||0))return;
-  c.cr.push({k:'me',id,cap:rcOf(cd.rar,'me').cap,got:0,don:{},t:Date.now()});S.reqAt=Date.now()+CD;closeModal();redraw();toast('🃏 Request sent');},
- clanDon(el){const c=clanOf('me');if(!c)return;const r=(c.cr||[]).find(x=>x.k===el.dataset.k);if(!r)return;const rc=RC[CARDS[r.id].rar],n=donate(r,'me');
-  if(n){redraw();toast('Donated: '+n+'× '+CARDS[r.id].name+' (+'+n*rc.g+' 🪙, +'+n*rc.xp+' XP)');}else toast('Cannot donate');},
+  ids.sort((x,y)=>((y.rar==='e')-(x.rar==='e'))||((S.deck.includes(y.id)?1:0)-(S.deck.includes(x.id)?1:0)));
+  showModal(`<h2>Request card</h2><div class="stat" style="font-size:12px;margin:0 0 8px">${epicDay()?'💜 Epic Sunday: you can request Epics once today.':'Epic cards can only be requested on Sundays.'}</div><div style="max-height:52vh;overflow:auto"><div class="grid">${ids.map(x=>{const d=S.cards[x.id];return`<div data-act="clanReq" data-id="${x.id}">${cardHTML(x.id,d.lvl)}<div class="rs" style="text-align:center">${d.copies}/${need(x.id,d.lvl)}<br><b>ask ${reqCap(x.rar,'me')}</b></div></div>`;}).join('')}</div></div><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`);},
+ clanReq(el){const c=clanOf('me'),cd=CARDS[el.dataset.id];if(!c||!cd||!canRequest(S,cd)||Date.now()<(S.reqAt||0))return;
+  addRequest(c,'me',cd.id);closeModal();redraw();toast('🃏 Request sent');},
+ clanSkip(){const cost=Math.ceil(((S.reqAt||0)-Date.now())/GEMSTEP);if(cost<=0)return redraw();
+  if((S.gems|0)<cost)return toast(cost+' 💎 needed');
+  showModal(`<h2>Request now?</h2><div style="text-align:center;font-size:14px;margin-bottom:12px">Skip the waiting time for ${cost} 💎</div><button class="btn green" style="width:100%" data-act="clanSkipYes">Yes</button><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`);},
+ clanSkipYes(){const cost=Math.ceil(((S.reqAt||0)-Date.now())/GEMSTEP);if(cost>0){if((S.gems|0)<cost)return toast('Not enough gems');S.gems-=cost;S.reqAt=0;}closeModal();redraw();},
+ clanDon(el){const c=clanOf('me');if(!c)return;const r=(c.cr||[]).find(x=>x.k===el.dataset.k);if(!r)return;const cd=CARDS[r.id],why=blocked(r,'me');
+  if(why)return toast(why);const maxed=S.cards[r.id].lvl>=RAR[cd.rar].max;donate(c,r,'me');redraw();toast('Donated 1× '+cd.name+' (+'+(maxed?0:REW[cd.rar].g)+' 🪙, +'+REW[cd.rar].xp+' XP)');},
+ clanRules(){const t=tier('me');showModal(`<h2>Donation rules</h2><div style="max-height:60vh;overflow:auto;font-size:12px"><p>• One request every <b>7 hours</b> (skip: 1 💎 per 10 min)<br>• Commons and Rares any day, <b>Epics only on Sunday</b> (once)<br>• Legendaries can’t be requested<br>• Donating uses your spare cards. Max level cards are free, but give XP only<br>• Per card: Common 5 🪙 1 XP · Rare 50 🪙 10 XP · Epic 500 🪙 10 XP<br>• Daily limit: Common counts 1, Rare and Epic count 10<br>• Bots only give cards that are not in their own deck</p><table><tr><td>Arena</td><td>Ask C / R / E</td><td>Give C / R / E</td><td>Per day</td></tr>${REQ.c.map((v,i)=>`<tr style="${i===t?'color:#ffd75e;font-weight:900':''}"><td>${i+1}${i===9?'+':''}</td><td>${v} / ${REQ.r[i]} / ${REQ.e[i]}</td><td>${GIVE.c[i]} / 1 / 1</td><td>${DAY[i]}</td></tr>`).join('')}</table></div><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);},
+ clanSub(el){S.cm=el.dataset.m;save();lastHTML.tab='';renderTab();},
+ clanFolder(el){S.cf=el.dataset.f;save();lastHTML.tab='';renderTab();$('#content').scrollTop=0;},
  clanLeaveAsk(){showModal(`<h2>Leave clan?</h2><button class="btn red" style="width:100%" data-act="clanLeave">Leave</button><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`);},
  clanLeave(){const c=clanOf('me');if(c)drop(c,'me');closeModal();redraw();}});
 const ra2=ACT.resetAll;ACT.resetAll=function(...a){S.clans=[];S.cn=1;ra2.apply(this,a);};
@@ -3932,6 +4017,7 @@ function syncStudent(){
  }
  return ch;
 }
+const j0=ACT.clanJoin;ACT.clanJoin=function(el){const had=mine();j0.call(this,el);if(!had&&mine()){S.cf='my';lastHTML.tab='';renderTab();}};
 for(const a of['clanCreate','clanJoin','clanLeave','clanKick','stuCreate','stuDel']){
  const f=ACT[a];if(!f)continue;
  ACT[a]=function(...x){
@@ -3964,7 +4050,7 @@ function dots(){
  const cr=S.crown,mc=mine();
  set('battle',S.chests.some(c=>c&&(c.ready||(c.at&&now>=c.at)))||!S.free||now>=(S.free.at||0)||(cr&&cr.day===new Date().toDateString()&&cr.n>=10&&!cr.got));
  set('cards',PLAY_CARDS.some(c=>S.cards[c.id].own&&canUp(S,c.id)));
- set('clan',mc&&(mc.cr||[]).some(r=>r.k!=='me'&&r.got<r.cap&&!r.don.me&&S.cards[r.id]&&S.cards[r.id].own));
+ set('clan',mc&&clanUI.canGive());
 }
 setInterval(()=>{try{dots();}catch(e){}},1000);dots();
 
@@ -3973,6 +4059,20 @@ const ra=ACT.resetAll;
 ACT.resetAll=function(...a){const before=snapshot();
  S.stu=null;S.free=null;S.crown=null;S.gems=0;S.reqAt=0;S.cyc=0;
  ra.apply(this,a);store.set(BACKUP_KEY,before);lastHTML={};renderTab();};
+lastHTML={};renderTab();
+})();
+
+
+// === PATCH: Clan-Tab mit zwei Ordnern (My Clan / Wars & Clans) ===
+(function(){
+const prev=renderTab;
+renderTab=function(){
+ if(tab!=='clan')return prev();
+ if(clanUI.folder()==='my'){renderTop();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));return clanUI.render();}
+ prev();const c=$('#content');let f=c.querySelector('#clFold');
+ if(!f){c.insertAdjacentHTML('afterbegin',clanUI.folders());}else if(c.firstChild!==f)c.insertBefore(f,c.firstChild);
+};
+setInterval(()=>{if(tab==='clan'&&clanUI.folder()==='my'&&$('#modal').classList.contains('hidden'))renderTab();},2000);
 lastHTML={};renderTab();
 })();
 
