@@ -4085,6 +4085,7 @@ lastHTML={};renderTab();
 (function(){
 const SDK='https://www.gstatic.com/firebasejs/12.10.0/';
 const DB_URL='https://clash-royale-20258-default-rtdb.europe-west1.firebasedatabase.app';
+const FB_CONFIG={apiKey:"AIzaSyBlbmQb87vJbLtm6HZGxr2PhcCrx0i4mK0",authDomain:"clash-royale-20258.firebaseapp.com",databaseURL:"https://clash-royale-20258-default-rtdb.europe-west1.firebasedatabase.app",projectId:"clash-royale-20258",storageBucket:"clash-royale-20258.firebasestorage.app",messagingSenderId:"936099509092",appId:"1:936099509092:web:24224d5d6a53bdc2934071"};
 const ADMIN_EMAILS=['Berkay1337kahraman@gmail.com'];
 const ADMIN_UIDS=[];
 const ONLY_ADMIN=['botAdd','botDel','resetAsk','resetAll','exportSave','importSave','restoreAsk','restore'];
@@ -4105,7 +4106,7 @@ function errMsg(e){const c=String(e&&e.code||'').replace('auth/','');
 
 function fbLoad(){
  return loading=loading||(async()=>{
-  const res=await fetch('/__/firebase/init.json');if(!res.ok)throw new Error('no config');const cfg=await res.json();
+  let cfg=FB_CONFIG;try{const res=await fetch('/__/firebase/init.json');if(res.ok){const j=await res.json();if(j&&j.apiKey)cfg=j;}}catch(e){}
   const[A,U,D]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-database.js'].map(f=>import(SDK+f)));
   const app=A.initializeApp(cfg),auth=U.getAuth(app),db=D.getDatabase(app,DB_URL);
   let first;const ready=new Promise(r=>first=r);
@@ -4117,7 +4118,7 @@ function fbLoad(){
   await ready;return F={auth,U,D,db};
  })().catch(e=>{loading=null;throw e;});
 }
-async function need(){if(F)return true;try{await fbLoad();return true;}catch(e){toast('Accounts only work on the live website');return false;}}
+async function need(){if(F)return true;try{await fbLoad();return true;}catch(e){toast('Cannot connect to the account server');return false;}}
 
 // ---- Cloud-Speicher ----
 async function cloudGet(){const d=await F.D.get(F.D.ref(F.db,'saves/'+user.uid+'/json'));return d.exists()?d.val():null;}
@@ -4185,7 +4186,7 @@ $('#menu').addEventListener('click',e=>{if(!e.target.closest('#top .av,#top .nm'
 
 // Start: Gast-Hinweis + Willkommen mit Test-Runde fuer neue Spieler
 strip();
-if(location.protocol==='https:')fbLoad().catch(()=>{});
+fbLoad().catch(()=>{});
 setTimeout(async()=>{try{await fbLoad();}catch(e){}
  if(user||store.get('cr_welcomed')||(S.wins+S.losses+S.draws)>0)return;
  store.set('cr_welcomed','1');welcome();},1200);
