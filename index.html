@@ -712,11 +712,11 @@ function botManage(b){
  if(ups.length&&(b.deck.includes(ups[0].id)||Math.random()<.2)){upgrade(b,ups[0].id);changed=true;}
  if(changed)b.deck=botDeck(b);
 }
-function trophyDelta(w,l){return Math.round(clamp(26+clamp((l.trophies-w.trophies)/25,-8,12),14,40));}
+function trophyDelta(w,l){return Math.round(clamp(30+clamp((l.trophies-w.trophies)/30,-6,6),24,36));} // CR 2017: ca. 30, nach Trophäen-Unterschied leicht angepasst
 function settle(A,B,w){
  let da=0,db=0;const f=(o,r)=>{o.form=o.form||[];o.form.unshift(r);if(o.form.length>5)o.form.length=5;};
  if(w===-1){A.draws=(A.draws||0)+1;B.draws=(B.draws||0)+1;f(A,'D');f(B,'D');}
- else{const Wn=w===0?A:B,Ls=w===0?B:A,d=trophyDelta(Wn,Ls),lo=Math.min(Ls.trophies,Math.round(d*.8));Wn.trophies+=d;Ls.trophies-=lo;Wn.wins=(Wn.wins||0)+1;Ls.losses=(Ls.losses||0)+1;
+ else{const Wn=w===0?A:B,Ls=w===0?B:A,d=trophyDelta(Wn,Ls),lo=Math.min(Ls.trophies,d);Wn.trophies+=d;Ls.trophies-=lo;Wn.wins=(Wn.wins||0)+1;Ls.losses=(Ls.losses||0)+1;
   if(w===0){da=d;db=-lo;}else{db=d;da=-lo;}f(Wn,'W');f(Ls,'L');}
  return{da,db};
 }
@@ -1988,12 +1988,18 @@ function tick(){
  for(const c of S.clans.slice()){c.mem=c.mem.filter(m=>m.k==='me'||names.has(m.k));
   if(!c.mem.length){S.clans.splice(S.clans.indexOf(c),1);continue;}
   if(!c.mem.some(m=>m.k===c.lead))c.lead=c.mem.slice().sort((a,b)=>info(b.k).tr-info(a.k).tr)[0].k;}
+ const maxC=Math.max(2,Math.ceil(world.bots.length/10));
  for(const b of world.bots){const k=bk(b);if(!b.online||b.inMatch||clanOf(k))continue;
-  if(Math.random()>.012+.03*b.act)continue;
-  if(b.cc==null)b.cc=.05+Math.random()*.05; // 5–10 % gründen selbst einen Clan
-  if(Math.random()<b.cc){const used=new Set(S.clans.map(c=>c.name.toLowerCase()));let n=pick(CN),i=2;while(used.has(n.toLowerCase()))n=pick(CN)+' '+(i++);
-   mk(k,n,pick(BD),Math.floor(b.trophies*.4/100)*100);}
-  else{const el=S.clans.filter(c=>c.mem.length<MAXM&&c.req<=b.trophies&&!c.ban.includes(k));if(el.length)pick(el).mem.push({k,t:now});}}
+  if(Math.random()>.03+.06*b.act)continue;
+  const el=S.clans.filter(c=>c.mem.length<MAXM&&c.req<=b.trophies&&!c.ban.includes(k));
+  if(el.length){const w=el.map(c=>c.mem.length+2);let r=Math.random()*w.reduce((x,y)=>x+y,0),i=0;while(i<el.length-1&&r>w[i]){r-=w[i];i++;}el[i].mem.push({k,t:now});continue;}
+  if(b.cc==null)b.cc=.03+Math.random()*.05;
+  if(S.clans.length<maxC&&Math.random()<(S.clans.length<2?.4:b.cc)){const used=new Set(S.clans.map(c=>c.name.toLowerCase()));let n=pick(CN),i=2;while(used.has(n.toLowerCase()))n=pick(CN)+' '+(i++);
+   mk(k,n,pick(BD),Math.floor(b.trophies*.3/100)*100);}}
+ // zu viele Clans: kleinsten Bot-Clan auflösen, Members suchen sich einen anderen
+ if(S.clans.length>maxC){const cand=S.clans.filter(c=>c.lead!=='me'&&!c.mem.some(m=>m.k==='me')).sort((a,b)=>a.mem.length-b.mem.length)[0];
+  if(cand&&cand.mem.length<=8){const ms=cand.mem.slice();S.clans.splice(S.clans.indexOf(cand),1);
+   for(const m of ms){const bt=botOf(m.k);if(!bt)continue;const e2=S.clans.filter(c=>c.mem.length<MAXM&&c.req<=bt.trophies&&!c.ban.includes(m.k));if(e2.length)pick(e2).mem.push({k:m.k,t:now});}}}
  // Bot-Anführer werfen nach einer Weile schwache Members raus
  for(const c of S.clans.slice()){if(c.lead==='me'||c.mem.length<4||Math.random()>.04)continue;
   const avg=total(c)/c.mem.length;
@@ -2005,9 +2011,12 @@ setInterval(tick,3000);setTimeout(tick,1000);
 const membersHTML=(c,canKick)=>c.mem.map(m=>({m,i:info(m.k)})).sort((a,b)=>b.i.tr-a.i.tr).map(({m,i},n)=>`<div class="row ${i.me?'me':''}" style="cursor:default"><div class="rk">${n+1}</div><div class="ra">${i.av}</div><div style="flex:1;min-width:0"><div class="rn">${m.k===c.lead?'👑 ':''}${i.name}</div><span class="rs">${i.on?'<span class="dot"></span>online':'<span class="dot off"></span>offline'}</span></div><div class="rt">🏆 ${i.tr}</div>${!i.me&&i.on&&clanOf('me')===c?`<button class="btn blue mini" data-act="clanFriend" data-k="${m.k}">⚔️</button>`:''}${canKick&&m.k!==c.lead?`<button class="btn red mini" data-act="clanKick" data-c="${c.id}" data-k="${m.k}">🥾</button>`:''}</div>`).join('');
 const head=c=>`<div class="arena" style="background:linear-gradient(#5a48c8,#2a1f70)"><div style="font-size:46px">${c.badge}</div><div class="an">${c.name}</div><div class="sub">${c.mem.length}/${MAXM} Members · 🏆 ${total(c)} · Join from ${c.req} 🏆</div></div>`;
 // --- Cards anfordern & spenden ---
-const RC={c:{cap:30,per:10,g:2,xp:1},r:{cap:9,per:3,g:10,xp:2},e:{cap:2,per:1,g:60,xp:4}},CD=120000,EXP=1200000;
+const RC={c:{g:1,xp:1},r:{g:10,xp:10},e:{g:100,xp:100}},CD=120000,EXP=1200000;
+const arOf=k=>{const a=k==='me'?S:botOf(k);return a?arenaFor(a.best||a.trophies||0).i:0;};
+// Anfrage-Limit richtet sich nach der Arena des Anfragenden, Spendenmenge nach der Arena des Spenders
+const rcOf=(rar,k)=>{const b=RC[rar];if(!b)return null;const m=1+arOf(k)*.5;return Object.assign({},b,rar==='c'?{cap:Math.round(20*m),per:Math.round(5*m)}:rar==='r'?{cap:Math.round(3*m),per:Math.max(1,Math.round(m*.8))}:{cap:Math.max(1,Math.floor(m/2)),per:1});};
 const acc=k=>k==='me'?S:botOf(k);
-function donate(r,dk){const rc=RC[CARDS[r.id].rar],a=acc(dk),t=acc(r.k);if(!rc||!a||!t||!a.cards[r.id]||!a.cards[r.id].own||!t.cards[r.id])return 0;
+function donate(r,dk){const rc=rcOf(CARDS[r.id].rar,dk),a=acc(dk),t=acc(r.k);if(!rc||!a||!t||!a.cards[r.id]||!a.cards[r.id].own||!t.cards[r.id])return 0;
  const n=Math.min(rc.per,r.cap-r.got);if(n<=0||r.don[dk])return 0;r.got+=n;r.don[dk]=n;if(r.got>=r.cap)r.fin=Date.now();
  a.gold+=n*rc.g;addXp(a,n*rc.xp);t.cards[r.id].copies+=n;
  if(r.k==='me'&&dk!=='me'){const i=info(dk);toast('🃏 '+(i?i.name:'Clan member')+' donated '+n+'× '+CARDS[r.id].name);}return n;}
@@ -2019,7 +2028,7 @@ function botCards(now){let ch=false;
     cs.sort((x,y)=>((b.deck.includes(y.id)?1:0)-(b.deck.includes(x.id)?1:0))||((need(y.id,b.cards[y.id].lvl)-b.cards[y.id].copies)-(need(x.id,b.cards[x.id].lvl)-b.cards[x.id].copies)));
     const pk=cs.filter(x=>need(x.id,b.cards[x.id].lvl)>b.cards[x.id].copies)[0];
     b.reqAt=now+CD*(2+Math.random()*4);
-    if(pk){c.cr.push({k:m.k,id:pk.id,cap:RC[pk.rar].cap,got:0,don:{},t:now});ch=true;}}}
+    if(pk){c.cr.push({k:m.k,id:pk.id,cap:rcOf(pk.rar,m.k).cap,got:0,don:{},t:now});ch=true;}}}
   for(const r of c.cr){if(r.got>=r.cap)continue;
    for(const m of c.mem){if(m.k===r.k||r.don[m.k]||r.got>=r.cap)continue;const b=botOf(m.k);if(!b||!b.online||Math.random()>.07)continue;
     if(donate(r,m.k))ch=true;}}}
@@ -2061,7 +2070,7 @@ Object.assign(ACT,{
   showModal(`<h2>Request card</h2><div style="max-height:55vh;overflow:auto"><div class="grid">${ids.map(x=>{const d=S.cards[x.id];return`<div data-act="clanReq" data-id="${x.id}">${cardHTML(x.id,d.lvl)}<div class="rs" style="text-align:center">${d.copies}/${need(x.id,d.lvl)}</div></div>`;}).join('')}</div></div><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`);},
  clanReq(el){const c=clanOf('me'),id=el.dataset.id,cd=CARDS[id];if(!c||!cd||cd.rar==='l'||!S.cards[id]||!S.cards[id].own)return;
   c.cr=c.cr||[];if(c.cr.some(r=>r.k==='me')||Date.now()<(S.reqAt||0))return;
-  c.cr.push({k:'me',id,cap:RC[cd.rar].cap,got:0,don:{},t:Date.now()});S.reqAt=Date.now()+CD;closeModal();redraw();toast('🃏 Request sent');},
+  c.cr.push({k:'me',id,cap:rcOf(cd.rar,'me').cap,got:0,don:{},t:Date.now()});S.reqAt=Date.now()+CD;closeModal();redraw();toast('🃏 Request sent');},
  clanDon(el){const c=clanOf('me');if(!c)return;const r=(c.cr||[]).find(x=>x.k===el.dataset.k);if(!r)return;const rc=RC[CARDS[r.id].rar],n=donate(r,'me');
   if(n){redraw();toast('Donated: '+n+'× '+CARDS[r.id].name+' (+'+n*rc.g+' 🪙, +'+n*rc.xp+' XP)');}else toast('Cannot donate');},
  clanLeaveAsk(){showModal(`<h2>Leave clan?</h2><button class="btn red" style="width:100%" data-act="clanLeave">Leave</button><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`);},
@@ -2527,13 +2536,13 @@ const PLAN={
  magic:[['r',6,12,1],['r',5,9,1],['r',4,8,1],['c',15,25,1],['c',12,20,1],['e',1,2,.8],['e',1,1,.35],['l',1,1,.12]]
 };
 openChest=function(a,type){
- const C=CHESTS[type]||CHESTS.wood,ar=arenaFor(a.best||0).i,pool=PLAY_CARDS.filter(c=>c.ar<=ar),out={},sc2=1+ar*.07,sg=1+ar*.1;
+ const C=CHESTS[type]||CHESTS.wood,ar=arenaFor(a.best||0).i,pool=PLAY_CARDS.filter(c=>c.ar<=ar),out={},mC=1+ar*.4,mE=1+ar*.1,sg=1+ar*.3;
  for(const [rar,lo,hi,p] of (PLAN[type]||PLAN.wood)){
   if(Math.random()>p)continue;
   const cand=pool.filter(c=>c.rar===rar&&!out[c.id]);if(!cand.length)continue;
   const w=cand.map(c=>a.cards[c.id].own?1:2);let r=Math.random()*w.reduce((x,y)=>x+y,0),k=0;
   while(k<cand.length-1&&r>w[k]){r-=w[k];k++;}
-  out[cand[k].id]=Math.max(1,Math.round((lo+Math.random()*(hi-lo))*((rar==='c'||rar==='r')?sc2:1)));
+  out[cand[k].id]=Math.max(1,Math.round((lo+Math.random()*(hi-lo))*(rar==='c'||rar==='r'?mC:rar==='e'?mE:1)));
  }
  const gold=Math.round((C.g[0]+Math.random()*(C.g[1]-C.g[0]))*sg);a.gold+=gold;
  const cards=Object.entries(out).map(([id,n])=>{const d=a.cards[id],isNew=!d.own;d.own=true;d.copies+=isNew?n-1:n;return{id,n,isNew};});
@@ -2963,13 +2972,13 @@ matchReward=function(a,res,crowns){
  a.gold+=gold;const up=addXp(a,xp);a.best=Math.max(a.best||0,a.trophies);return{gold,xp,chest,up};
 };
 openChest=function(a,type){
- const C=CHESTS[type]||CHESTS.wood,ar=arenaFor(a.best||0).i,pool=PLAY_CARDS.filter(c=>c.ar<=ar),out={},sc2=1+ar*.07,sg=1+ar*.1;
+ const C=CHESTS[type]||CHESTS.wood,ar=arenaFor(a.best||0).i,pool=PLAY_CARDS.filter(c=>c.ar<=ar),out={},mC=1+ar*.4,mE=1+ar*.1,sg=1+ar*.3;
  for(const[rar,lo,hi,p]of(PLAN[type]||PLAN.wood)){
   if(Math.random()>p)continue;
   const cand=pool.filter(c=>c.rar===rar&&!out[c.id]);if(!cand.length)continue;
   const w=cand.map(c=>a.cards[c.id].own?1:2);let r=Math.random()*w.reduce((x,y)=>x+y,0),k=0;
   while(k<cand.length-1&&r>w[k]){r-=w[k];k++;}
-  out[cand[k].id]=Math.max(1,Math.round((lo+Math.random()*(hi-lo))*((rar==='c'||rar==='r')?sc2:1)));
+  out[cand[k].id]=Math.max(1,Math.round((lo+Math.random()*(hi-lo))*(rar==='c'||rar==='r'?mC:rar==='e'?mE:1)));
  }
  const gold=Math.round((C.g[0]+Math.random()*(C.g[1]-C.g[0]))*sg);a.gold+=gold;
  const cards=Object.entries(out).map(([id,n])=>{const d=a.cards[id],isNew=!d.own;d.own=true;d.copies+=isNew?n-1:n;return{id,n,isNew};});
@@ -2982,10 +2991,10 @@ function openSlot(i){const ch=S.chests[i];if(!ch)return;S.chests[i]=null;const r
 function infoModal(i){
  const ch=S.chests[i],C=CHESTS[ch.type],run=ch.at&&Date.now()<ch.at,busy=S.chests.some(c=>c&&c.at&&Date.now()<c.at);
  const rows=PLAN[ch.type],gu={},chn=[];let avg=0;
- for(const[r,lo,hi,p]of rows){avg+=p*(lo+hi)/2;if(p>=1)gu[r]=(gu[r]||0)+1;else chn.push(`${RN[r]}: ${Math.round(p*100)} %`);}
+ for(const[r,lo,hi,p]of rows){avg+=p*(lo+hi)/2*(r==='c'||r==='r'?1+arenaFor(S.best||0).i*.4:r==='e'?1+arenaFor(S.best||0).i*.1:1);if(p>=1)gu[r]=(gu[r]||0)+1;else chn.push(`${RN[r]}: ${Math.round(p*100)} %`);}
  const g=Object.keys(gu).map(r=>`${RN[r]} ×${gu[r]}`).join(', ');
  const btn=run?'':busy?'<div class="stat" style="margin:8px 0">A chest is already being unlocked.</div>':`<button class="btn blue" style="width:100%;margin-top:8px" data-act="chestStart" data-i="${i}">Unlock · ${fdur(C.t)}</button>`;
- showModal(`<h2 style="color:${COL[ch.type]}">${C.n}</h2><div style="text-align:center">${chestSVG(ch.type,80)}</div><table class="cinfo" style="width:100%"><tr><td>Frequency</td><td>${FREQ[ch.type]}</td></tr><tr><td>Duration</td><td>${fdur(C.t)}</td></tr><tr><td>Gold</td><td>🪙 ${C.g[0]}–${C.g[1]}</td></tr><tr><td>Cards (Ø)</td><td>~${Math.round(avg)}</td></tr><tr><td>Guaranteed</td><td>${g}</td></tr>${chn.length?`<tr><td>Chance</td><td>${chn.join('<br>')}</td></tr>`:''}</table>${run?`<div class="stat" style="margin:8px 0">Remaining ${fdur((ch.at-Date.now())/1000)}</div>`:''}${btn}<button class="btn red" style="width:100%;margin-top:8px" data-act="chestSkip" data-i="${i}">⚡ Open now · ${skipCost(ch)} 💎</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);
+ showModal(`<h2 style="color:${COL[ch.type]}">${C.n}</h2><div style="text-align:center">${chestSVG(ch.type,80)}</div><table class="cinfo" style="width:100%"><tr><td>Frequency</td><td>${FREQ[ch.type]}</td></tr><tr><td>Duration</td><td>${fdur(C.t)}</td></tr><tr><td>Gold</td><td>🪙 ${Math.round(C.g[0]*(1+arenaFor(S.best||0).i*.3))}–${Math.round(C.g[1]*(1+arenaFor(S.best||0).i*.3))}</td></tr><tr><td>Cards (Ø)</td><td>~${Math.round(avg)}</td></tr><tr><td>Guaranteed</td><td>${g}</td></tr>${chn.length?`<tr><td>Chance</td><td>${chn.join('<br>')}</td></tr>`:''}</table>${run?`<div class="stat" style="margin:8px 0">Remaining ${fdur((ch.at-Date.now())/1000)}</div>`:''}${btn}<button class="btn red" style="width:100%;margin-top:8px" data-act="chestSkip" data-i="${i}">⚡ Open now · ${skipCost(ch)} 💎</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);
 }
 Object.assign(ACT,{
  chest(el){const i=+el.dataset.i,ch=S.chests[i];if(!ch)return;if(ch.ready||(ch.at&&Date.now()>=ch.at))return openSlot(i);infoModal(i);},
@@ -3080,12 +3089,30 @@ Object.assign(ACT,{
   else{PL_D={picks:[],pool:shuf(allowed())};draftRound();}},
  chPick(el){const D=PL_D;if(!D||!D.opts.includes(el.dataset.id))return;D.picks.push(el.dataset.id);draftRound();},
  chFight(){const ch=S.ch;if(!ch||searching||mode!=='menu')return;
-  const opp=world.pickOpponent(S.trophies)||world.bots.find(b=>!b.inMatch&&b.online)||world.bots.find(b=>!b.inMatch);if(!opp)return toast('No opponent free – try again shortly');
-  const pool=ch.k==='draft'?shuf(allowed()).slice(0,24):allowed();
-  OV={deck:ch.deck,opp,cl:mkClone(opp,pool)};opp.inMatch=true;opp.search=null;popp=opp;MK={t:'ch',opp};
-  try{beginMatch(opp);}finally{OV=null;}},
+  const v=$('#vs'),t0=performance.now();v.classList.remove('hidden');
+  v.innerHTML=`<div style="font-size:60px">🔍</div><div style="font-size:22px;font-weight:900">Searching for challenge opponent …</div><div class="stat" style="font-size:16px">${KN[ch.k]} · <span id="searchT">0</span> s</div><button class="btn red" data-act="cancelSearch">Cancel</button>`;
+  const tick=setInterval(()=>{const e=$('#searchT');if(e)e.textContent=Math.floor((performance.now()-t0)/1000);},250);
+  const me={tick,to:0};searching=me;
+  const poll=()=>{if(searching!==me)return;
+   const c=world.bots.filter(chOn);
+   if(!c.length||performance.now()-t0<3000){me.to=setTimeout(poll,800);return;}
+   const opp=pick(c);opp.chT=0;opp.inMatch=true;opp.search=null;stopSearch();searching={};popp=opp;
+   v.innerHTML=`<div class="stat" style="font-size:16px">Opponent found!</div><div class="pl"><div class="p">👑<small>${S.name}</small></div><div class="vsx">VS</div><div class="p">${opp.av}<small>${opp.name}</small></div></div>`;
+   sfx(300,.4,'sawtooth',.05,300);
+   setTimeout(()=>{searching=null;v.classList.add('hidden');
+    const pool=ch.k==='draft'?shuf(allowed()).slice(0,24):allowed();
+    OV={deck:ch.deck,opp,cl:mkClone(opp,pool)};popp=opp;MK={t:'ch',opp};
+    try{beginMatch(opp);}finally{OV=null;}},2200);};
+  me.to=setTimeout(poll,800);},
+  //
  chQuit(){if(!S.ch)return;const c=claimCh();rd();if(c&&c.res)loot(c.type,c.res);else toast('Challenge finished: '+c.w+' wins'+(c.gold?' · +'+c.gold+' 🪙':''));}
 });
+const chOn=b=>!b.stu&&b.online&&!b.inMatch&&b.chT>Date.now();
+setInterval(()=>{const now=Date.now();for(const b of world.bots){if(b.stu||b.inMatch||!b.online||b.chT>now)continue;if(Math.random()<.008*(b.act==null?.5:b.act)){b.chT=now+rnd(30,100)*1000;b.search=null;}}},3000);
+const wuC=World.prototype.update;
+World.prototype.update=function(dt){const t=this.bots.filter(chOn);t.forEach(b=>{b.inMatch=true;});try{return wuC.call(this,dt);}finally{t.forEach(b=>{b.inMatch=false;});}};
+const poC=World.prototype.pickOpponent;
+World.prototype.pickOpponent=function(tr){const t=this.bots.filter(chOn);t.forEach(b=>{b.inMatch=true;});try{return poC.call(this,tr);}finally{t.forEach(b=>{b.inMatch=false;});}};
 const ra3=ACT.resetAll;ACT.resetAll=function(...a){S.ch=null;S.shop=null;S.fw=0;ra3.apply(this,a);};
 })();
 
@@ -3212,4 +3239,25 @@ World.prototype.profile=function(b){
 
 // === PATCH: Alte deutsche Namen im Spielstand auf Englisch umstellen ===
 (function(){const MIG={"DrachenDirk": "DragonDirk", "MiaMagie": "MiaMagic", "Waffelbär": "WaffleBear", "NachtEule": "NightOwl", "KönigKlaus": "KingKlaus", "FeuerFee": "FireFairy", "Kartoffel99": "Potato99", "ZauberLisa": "WizardLisa", "Bergtroll": "MountainTroll", "Zuckerwatte": "CottonCandy", "Pfannkuchen": "Pancake", "Mondfalke": "MoonFalcon", "KleinerRitter": "LittleKnight", "TurmTitan": "TowerTitan", "BogenBea": "ArcherBea", "Rabauke": "Rascal", "Sternschnuppe": "ShootingStar", "EisKönigin": "IceQueen", "Elchjäger": "MooseHunter", "SchlossGeist": "CastleGhost", "OmaHatRecht": "GrannyIsRight", "Zockerzwerg": "GamerDwarf", "LunaLicht": "LunaLight", "Keksritter": "CookieKnight", "Sahnetorte": "CreamCake", "Nebelwolf": "FogWolf", "PrinzPaprika": "PrincePaprika", "Hexe_Hanna": "Witch_Hanna", "Kaktus_Kai": "Cactus_Kai", "SturmSara": "StormSara", "Brezelboss": "PretzelBoss", "Eisbär_Emil": "PolarBear_Emil", "ChaosClara": "ChaosClara", "Pommeskönig": "FryKing", "Silberpfeil": "SilverArrow", "Gurkenglas": "PickleJar", "Falkenauge": "Hawkeye", "MarmeladenMax": "JamMax", "Donnerdora": "ThunderDora", "Waldschrat": "ForestGnome", "LeoLöwe": "LeoLion", "Quarkbällchen": "CurdBalls", "Frostfritz": "FrostFred", "SonnenSofia": "SunSofia", "Dosenöffner": "CanOpener", "KrakenKarl": "KrakenKarl", "Wolkenfee": "CloudFairy", "Pixelprinz": "PixelPrince", "Mampfred": "Munchfred", "AdlerAnna": "EagleAnna", "Lavalukas": "LavaLucas", "Käsekuchen": "Cheesecake", "Sir_Schlaf": "Sir_Sleep", "GlitzerGreta": "GlitterGreta", "Büffel_Bo": "Buffalo_Bo", "Zimtschnecke": "CinnamonRoll", "RakeTim": "RocketTim", "MoosMona": "MossMona", "Kartenkönig": "CardKing", "FlinkeFine": "SwiftFine", "Grummelgreg": "GrumpyGreg", "Bananenbernd": "BananaBernd", "SchattenSina": "ShadowSina", "Nudelsieb": "Colander", "KometenKim": "CometKim", "Eichel_Eddy": "Acorn_Eddy", "Blitz_Ben": "Lightning_Ben", "Schnitzel": "Schnitzel", "Drachenwache": "Dragon Watch", "Turmtitanen": "Tower Titans", "Kronenjäger": "Crown Hunters", "Elixierjunkies": "Elixir Junkies", "Pfannkuchen-Pack": "Pancake Pack", "Nachtwölfe": "Night Wolves", "Blitzbande": "Lightning Gang", "Eisgarde": "Ice Guard", "Feuerfalken": "Fire Falcons", "Schlosswächter": "Castle Guards", "Gobbo-Gang": "Goblin Gang", "Mauerbrecher": "Wall Breakers", "Luftwaffe": "Air Force", "Fernkämpfer-Duo": "Ranged Duo"};let done=false;const u0=World.prototype.update;World.prototype.update=function(dt){if(!done){done=true;try{for(const b of this.bots)if(MIG[b.name])b.name=MIG[b.name];for(const c of (S.clans||[]))if(MIG[c.name])c.name=MIG[c.name];}catch(e){}}return u0.call(this,dt);};})();
+
+// === PATCH: Gold-/Gem-Design überall (ersetzt 🪙 und 💎 automatisch in der ganzen Oberfläche) ===
+(function(){
+const defs=document.createElement('div');
+defs.innerHTML='<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="gcB" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff6b0"/><stop offset=".45" stop-color="#ffd23a"/><stop offset="1" stop-color="#b87400"/></radialGradient><linearGradient id="gmB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9fbff"/><stop offset=".5" stop-color="#3fb4ff"/><stop offset="1" stop-color="#2a3fd0"/></linearGradient></defs></svg>';
+document.body.appendChild(defs.firstChild);
+const sty='style="width:1.15em;height:1.15em;vertical-align:-.22em"';
+const ICON={'🪙':`<svg class="ic" ${sty} viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="url(#gcB)" stroke="#8a5600" stroke-width="1.5"/><circle cx="12" cy="12" r="7.3" fill="none" stroke="#fff3a0" stroke-opacity=".85" stroke-width="1.2"/><path d="M9.6 9.4Q12 7 14.4 9.4M9.6 14.6Q12 17 14.4 14.6M12 7.4v9.2" fill="none" stroke="#9a6200" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+'💎':`<svg class="ic" ${sty} viewBox="0 0 24 24"><path d="M6 3h12l4.5 6L12 22 1.5 9z" fill="url(#gmB)" stroke="#173a8a" stroke-width="1.4" stroke-linejoin="round"/><path d="M1.5 9h21M8.5 9L12 22l3.5-13M6 3l2.5 6L12 3l3.5 6L18 3" fill="none" stroke="#e6fbff" stroke-opacity=".75" stroke-width=".9"/></svg>`};
+const RE=/🪙|💎/,SP=/(🪙|💎)/,BAD=/^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE|INPUT)$/;
+function conv(n){
+ if(!n||!n.isConnected)return;const list=[];
+ if(n.nodeType===3){if(RE.test(n.nodeValue))list.push(n);}
+ else if(n.nodeType===1&&RE.test(n.textContent)){const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT);let t;while(t=w.nextNode())if(RE.test(t.nodeValue))list.push(t);}
+ for(const t of list){const p=t.parentNode;if(!p||BAD.test(p.nodeName))continue;const f=document.createDocumentFragment();
+  t.nodeValue.split(SP).forEach(x=>{if(ICON[x]){const h=document.createElement('span');h.innerHTML=ICON[x];f.appendChild(h.firstChild);}else if(x)f.appendChild(document.createTextNode(x));});
+  p.replaceChild(f,t);}
+}
+const mo=new MutationObserver(ms=>{mo.disconnect();try{for(const m of ms){if(m.type==='characterData')conv(m.target);else m.addedNodes.forEach(conv);}}finally{mo.observe(document.body,{childList:true,subtree:true,characterData:true});}});
+conv(document.body);mo.observe(document.body,{childList:true,subtree:true,characterData:true});
+})();
 </script></body></html>
