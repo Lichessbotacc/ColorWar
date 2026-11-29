@@ -3015,8 +3015,9 @@ const pp0=playerProfile;
 playerProfile=function(){const p=pp0();if(OV&&OV.deck){p.deck=OV.deck.slice();p.lvl=TL;p.kingLvl=9;}return p;};
 const wpro=World.prototype.profile;
 world.profile=function(b){if(OV&&OV.opp===b)return wpro.call(this,OV.cl);return wpro.call(this,b);};
-function mkClone(opp,pool){const cl=Object.assign(Object.create(Object.getPrototypeOf(opp)),opp);cl.lvl=9;cl.cards={};
+function mkClone(opp,pool,deck){const cl=Object.assign(Object.create(Object.getPrototypeOf(opp)),opp);cl.lvl=9;cl.cards={};
  PLAY_CARDS.forEach(c=>cl.cards[c.id]={lvl:TL(c.id),copies:0,own:pool.includes(c.id)});
+ if(deck){cl.deck=deck.slice();PLAY_CARDS.forEach(c=>{if(deck.includes(c.id))cl.cards[c.id].own=true;});return cl;}
  let d=[];try{d=botDeck(cl)||[];}catch(e){}d=d.filter(id=>pool.includes(id));
  for(const id of shuf(pool)){if(d.length>=8)break;if(!d.includes(id))d.push(id);}cl.deck=d.slice(0,8);return cl;}
 // ---------- Ergebnisse ----------
@@ -3030,6 +3031,7 @@ showResult=function(m){
   extra=`<tr><td>Challenge</td><td>${S.ch.w} Wins · ${S.ch.l}/3 losses</td></tr>`;
   if(S.ch.w>=12||S.ch.l>=3){const c=claimCh();PL=c.res?{type:c.type,res:c.res}:null;extra+=`<tr><td>Ended</td><td>${c.w} wins${c.gold?' · +'+c.gold+' 🪙':''}${c.type?' · '+CHESTS[c.type].n:''}</td></tr>`;}}
  if(MK.t==='fr'){if(w===0)S.fw=(S.fw||0)+1;extra=`<tr><td>Friendly wins</td><td>${S.fw||0}</td></tr>`;}
+ if(MK.t==='ch'&&opp.chr){if(w===0)opp.chr.l++;else if(w===1)opp.chr.w++;if(opp.chr.w>=12||opp.chr.l>=3)opp.chr=null;}
  opp.inMatch=false;opp.idle=rnd(6,16);opp.wait=0;save();(w===0?SND.win:SND.lose)();
  $('#result').innerHTML=`<div class="mbox"><h1 class="${w===0?'win':w===1?'lose':'draw'}">${w===0?'VICTORY!':w===1?'DEFEAT':'DRAW'}</h1>
  <div style="font-size:34px;margin:6px 0" class="crowns"><span style="color:#8cf">${crownsHTML(cr[1])}</span> &nbsp;:&nbsp; <span style="color:#f99">${crownsHTML(cr[0])}</span></div>
@@ -3059,18 +3061,26 @@ function shopHTML(){const o=offers();return'<div class="sect">🛒 Daily shop <s
 const KN={draft:'🎯 Draft Challenge',classic:'🏅 Classic Challenge'},COST={draft:100,classic:50};
 function chHTML(){const ch=S.ch;let h='<div class="sect">🎯 Challenges</div>';
  if(!ch){h+=`<div class="stat">All cards at the same tournament level. 12 wins = top reward, after 3 losses it’s over. No trophies.</div>
- <button class="btn blue big" style="width:100%;margin-bottom:8px" data-act="chStart" data-k="draft">🎯 Draft Challenge · 🪙 ${COST.draft}<br><small>Pick 8 cards from suggestions</small></button>
+ <button class="btn blue big" style="width:100%;margin-bottom:8px" data-act="chStart" data-k="draft">🎯 Draft Challenge · 🪙 ${COST.draft}<br><small>Draft your deck with your opponent every battle</small></button>
  <button class="btn blue big" style="width:100%" data-act="chStart" data-k="classic">🏅 Classic Challenge · 🪙 ${COST.classic}<br><small>Your deck, same levels for everyone</small></button>
  <div class="stat">Rewards: 0–1 wins 20 🪙 · 2 Wood · 4 Silver · 6 Gold · 8 Magic · 10 Giant · 12 Super Magic +300 🪙</div>`;}
  else{h+=`<div class="arena" style="background:linear-gradient(#5a48c8,#2a1f70)"><div class="an">${KN[ch.k]}</div><div class="sub">🏆 ${ch.w}/12 wins · ${'❤️'.repeat(3-ch.l)}${'🖤'.repeat(ch.l)}</div></div>
- <div class="minideck">${ch.deck.map(id=>`<div data-act="card" data-id="${id}">${cardHTML(id,TL(id))}</div>`).join('')}</div>
+ ${ch.k==='draft'?'<div class="stat">Every battle you draft your 8 cards together with your opponent: 4 cards per round, you pick one, your opponent one of the rest.</div>':'<div class="minideck">'+ch.deck.map(id=>`<div data-act="card" data-id="${id}">${cardHTML(id,TL(id))}</div>`).join('')+'</div>'}
  <button class="btn green big" style="width:100%;margin-top:8px" data-act="chFight">⚔️ Battle</button>
  <button class="btn red" style="width:100%;margin-top:8px" data-act="chQuit">🏳️ Finish & claim reward</button>`;}
  return h;}
-function draftRound(){const D=PL_D;if(D.picks.length>=8){S.gold-=COST.draft;S.ch={k:'draft',deck:D.picks,w:0,l:0};PL_D=null;save();closeModal();lastHTML.tab='';renderTab();return;}
- const opts=D.pool.splice(0,4);D.opts=opts;
- showModal(`<h2>Draft ${D.picks.length+1}/8</h2><div class="grid">${opts.map(id=>`<div data-act="chPick" data-id="${id}">${cardHTML(id,TL(id))}</div>`).join('')}</div><div class="minideck" style="margin-top:8px">${D.picks.map(id=>cardHTML(id,TL(id))).join('')}</div>`);}
-let PL_D=null;
+const botSc=id=>((globalThis.CRW||{})[id]||.5)*10+rnd(0,3);
+const botPick=o=>o.slice().sort((a,b)=>botSc(b)-botSc(a))[0];
+function draftBots(){const all=PLAY_CARDS.map(c=>c.id),da=[],db=[],tk=new Set();
+ for(let r=0;r<8;r++){const o=shuf(all.filter(id=>!tk.has(id))).slice(0,4),a=botPick(o),b=botPick(o.filter(x=>x!==a));da.push(a);db.push(b);tk.add(a);tk.add(b);}
+ return[da,db];}
+function draftRound(){const D=PL_D;if(!D)return;
+ if(D.picks.length>=8){const opp=D.opp;PL_D=null;closeModal();
+  OV={deck:D.picks,opp,cl:mkClone(opp,[],D.opps)};popp=opp;MK={t:'ch',opp};
+  try{beginMatch(opp);}finally{OV=null;}return;}
+ const o=shuf(PLAY_CARDS.map(c=>c.id).filter(id=>!D.taken.has(id))).slice(0,4);D.opts=o;
+ showModal(`<h2>Draft ${D.picks.length+1}/8</h2><div class="stat" style="margin:0 0 6px">Pick 1 of 4 cards – ${D.opp.name} gets one of the remaining three.</div><div class="grid">${o.map(id=>`<div data-act="chPick" data-id="${id}">${cardHTML(id,TL(id))}</div>`).join('')}</div><div class="stat">Your cards</div><div class="minideck" style="margin-top:4px">${D.picks.map(id=>cardHTML(id,TL(id))).join('')}</div><button class="btn red" style="width:100%;margin-top:8px" data-act="chLeave">🏳️ Leave (counts as loss)</button>`);}
+
 // ---------- Tabs ----------
 const nav=$('#nav'),cl=nav.querySelector('[data-t="clan"]');
 [['shop','🛒','Shop'],['ch','🎯','Events']].forEach(([t,i,n])=>{const b=document.createElement('button');b.dataset.act='tab';b.dataset.t=t;b.innerHTML=`<span>${i}</span>${n}`;nav.insertBefore(b,cl||null);});
@@ -3086,41 +3096,44 @@ Object.assign(ACT,{
   closeModal();b.inMatch=true;b.search=null;popp=b;MK={t:'fr',opp:b};beginMatch(b);},
  chStart(el){const k=el.dataset.k;if(S.ch)return;if(S.gold<COST[k])return toast('Not enough gold');
   if(k==='classic'){S.gold-=COST[k];S.ch={k,deck:S.deck.slice(),w:0,l:0};rd();}
-  else{PL_D={picks:[],pool:shuf(allowed())};draftRound();}},
- chPick(el){const D=PL_D;if(!D||!D.opts.includes(el.dataset.id))return;D.picks.push(el.dataset.id);draftRound();},
+  else{S.gold-=COST[k];S.ch={k,deck:[],w:0,l:0};rd();}},
+ chPick(el){const D=PL_D,id=el.dataset.id;if(!D||!D.opts.includes(id))return;D.picks.push(id);D.taken.add(id);const op=botPick(D.opts.filter(x=>x!==id));D.opps.push(op);D.taken.add(op);draftRound();},
+ chLeave(){const D=PL_D;if(!D)return;PL_D=null;D.opp.inMatch=false;D.opp.idle=rnd(6,16);closeModal();
+  if(S.ch){S.ch.l++;if(S.ch.l>=3){const c=claimCh();rd();if(c&&c.res)loot(c.type,c.res);return;}}rd();},
  chFight(){const ch=S.ch;if(!ch||searching||mode!=='menu')return;
   const v=$('#vs'),t0=performance.now();v.classList.remove('hidden');
   v.innerHTML=`<div style="font-size:60px">🔍</div><div style="font-size:22px;font-weight:900">Searching for challenge opponent …</div><div class="stat" style="font-size:16px">${KN[ch.k]} · <span id="searchT">0</span> s</div><button class="btn red" data-act="cancelSearch">Cancel</button>`;
   const tick=setInterval(()=>{const e=$('#searchT');if(e)e.textContent=Math.floor((performance.now()-t0)/1000);},250);
   const me={tick,to:0};searching=me;
   const poll=()=>{if(searching!==me)return;
-   const c=world.bots.filter(chOn);
+   const c=world.bots.filter(b=>chOn(b)&&b.chr&&b.chr.k===ch.k);
    if(!c.length||performance.now()-t0<3000){me.to=setTimeout(poll,800);return;}
    const opp=pick(c);opp.chT=0;opp.inMatch=true;opp.search=null;stopSearch();searching={};popp=opp;
    v.innerHTML=`<div class="stat" style="font-size:16px">Opponent found!</div><div class="pl"><div class="p">👑<small>${S.name}</small></div><div class="vsx">VS</div><div class="p">${opp.av}<small>${opp.name}</small></div></div>`;
    sfx(300,.4,'sawtooth',.05,300);
    setTimeout(()=>{searching=null;v.classList.add('hidden');
-    const pool=ch.k==='draft'?shuf(allowed()).slice(0,24):allowed();
-    OV={deck:ch.deck,opp,cl:mkClone(opp,pool)};popp=opp;MK={t:'ch',opp};
+    if(ch.k==='draft'){PL_D={picks:[],opps:[],taken:new Set(),opp};draftRound();return;}
+    OV={deck:ch.deck,opp,cl:mkClone(opp,allowed(),opp.deck.slice())};popp=opp;MK={t:'ch',opp};
     try{beginMatch(opp);}finally{OV=null;}},2200);};
   me.to=setTimeout(poll,800);},
   //
  chQuit(){if(!S.ch)return;const c=claimCh();rd();if(c&&c.res)loot(c.type,c.res);else toast('Challenge finished: '+c.w+' wins'+(c.gold?' · +'+c.gold+' 🪙':''));}
 });
 const chOn=b=>!b.stu&&b.online&&!b.inMatch&&b.chT>Date.now();
-setInterval(()=>{const now=Date.now();for(const b of world.bots){if(b.stu||b.inMatch||!b.online||b.chT>now)continue;if(Math.random()<.008*(b.act==null?.5:b.act)){b.chT=now+rnd(30,100)*1000;b.chS=now;b.search=null;}}},3000);
+setInterval(()=>{const now=Date.now();for(const b of world.bots){if(b.stu||b.inMatch||!b.online||b.chT>now)continue;if(Math.random()<.008*(b.act==null?.5:b.act)){b.chT=now+rnd(30,100)*1000;b.chS=now;b.search=null;if(!b.chr||b.chr.w>=12||b.chr.l>=3)b.chr={k:Math.random()<.5?'draft':'classic',w:0,l:0};}}},3000);
 const wuC=World.prototype.update;
 World.prototype.update=function(dt){const t=this.bots.filter(chOn);t.forEach(b=>{b.inMatch=true;});try{return wuC.call(this,dt);}finally{t.forEach(b=>{b.inMatch=false;});}};
 const poC=World.prototype.pickOpponent;
 World.prototype.pickOpponent=function(tr){const t=this.bots.filter(chOn);t.forEach(b=>{b.inMatch=true;});try{return poC.call(this,tr);}finally{t.forEach(b=>{b.inMatch=false;});}};
 BKEYS.push('chr');
+const cb0=ACT.closeBg;ACT.closeBg=function(el,e){if(PL_D)return;return cb0.call(this,el,e);};
 globalThis.chInfo=b=>b.chr?(b.chr.k==='draft'?'Draft':'Classic')+' Challenge · '+b.chr.w+' W · '+b.chr.l+'/3 ✗':'Challenge';
 globalThis.chMatchOf=id=>world.matches.some(m=>m.ch&&(m.A.id===id||m.B.id===id));
-function chPair(w,dt){if(Math.random()>.6*dt)return;const now=Date.now(),c=w.bots.filter(b=>chOn(b)&&now-(b.chS||0)>6000);if(c.length<2)return;
- const a=pick(c),b=pick(c.filter(x=>x!==a));
- for(const x of[a,b])if(!x.chr||x.chr.w>=12||x.chr.l>=3)x.chr={k:Math.random()<.5?'draft':'classic',w:0,l:0};
- const ar=arenaFor(Math.max(a.best||0,b.best||0)).i,all=PLAY_CARDS.filter(c=>c.ar<=ar).map(c=>c.id),pool=a.chr.k==='draft'||b.chr.k==='draft'?shuf(all).slice(0,24):all;
- const ca=mkClone(a,pool),cb=mkClone(b,pool);a.inMatch=b.inMatch=true;a.chT=b.chT=0;a.search=b.search=null;
+function chPair(w,dt){if(Math.random()>.6*dt)return;const now=Date.now(),c=w.bots.filter(b=>chOn(b)&&b.chr&&now-(b.chS||0)>6000);if(c.length<2)return;
+ const a=pick(c),m2=c.filter(x=>x!==a&&x.chr.k===a.chr.k);if(!m2.length)return;const b=pick(m2);
+ const all=PLAY_CARDS.filter(c=>c.ar<=arenaFor(Math.max(a.best||0,b.best||0)).i).map(c=>c.id);let ca,cb;
+ if(a.chr.k==='draft'){const[da,db]=draftBots();ca=mkClone(a,[],da);cb=mkClone(b,[],db);}else{ca=mkClone(a,all,a.deck.slice());cb=mkClone(b,all,b.deck.slice());}
+ a.inMatch=b.inMatch=true;a.chT=b.chT=0;a.search=b.search=null;
  const m=new Match(wpro.call(w,ca),wpro.call(w,cb));m.id=w.id++;m.speed=w.speed;m.watch=false;m.A=a;m.B=b;m.ch=true;m.onEnd=()=>w.endMatch(m);w.matches.push(m);}
 const emC=World.prototype.endMatch;
 World.prototype.endMatch=function(m){if(!m.ch)return emC.call(this,m);
