@@ -506,8 +506,7 @@ class Match{
   if(!this.over){const[a,b]=this.crowns;
    if(this.t>=180&&!this.ot){if(a!==b)return this.finish(a>b?0:1);this.ot=true;}
    if(this.ot){if(a!==b)return this.finish(a>b?0:1);
-    if(this.t>=300){const mn=k=>this.tw[k].reduce((q,t)=>t.dead?q:Math.min(q,t.hp),1e9),x=mn(0),y=mn(1); // Tiebreak: der Turm mit den wenigsten Lebenspunkten fällt, bei Gleichstand Unentschieden
-     if(Math.abs(x-y)<1)return this.finish(-1);const w=x>y?0:1;this.crowns[w]++;this.finish(w);}}}
+    if(this.t>=300)return this.finish(-1);}}
  }
 }
 
@@ -3168,16 +3167,18 @@ function advance(){
 function catchUp(sec){
  sec=Math.min(sec,7*86400);
  for(const m of world.matches.slice()){let n=0;try{while(!m.over&&n<9000){m.step(1/20);n++;}}catch(e){}const i=world.matches.indexOf(m);if(i>=0)world.matches.splice(i,1);} // laufende Matches zu Ende spielen
+ const T0=performance.now(),BUD=12000;let skipped=false;
  const realNow=Date.now,t1=realNow.call(Date),t0=t1-sec*1000,STEP=60;let vt=t0;
  const bots=world.bots.filter(b=>!b.stu&&!b.inMatch);
  for(const b of bots){b.busy=0;b.ready=false;}
  Date.now=()=>vt; // virtuelle Uhr, damit Kisten-Timer & "zuletzt online" stimmen
  try{
-  for(let k=0,N=Math.floor(sec/STEP);k<N;k++){
+  outer:for(let k=0,N=Math.floor(sec/STEP);k<N;k++){
+   if(performance.now()-T0>BUD){skipped=true;break outer;}
    vt=t0+k*STEP*1000;const rdy=[];
    for(const b of bots){
-    if(!b.online){if(Math.random()<botRate(b,vt)*STEP)botStart(b);continue;}
-    if(b.busy>0){b.busy-=STEP;if(b.busy<=0){b.busy=0;b.left--;if(b.left<=0){b.online=false;b.lastSeen=vt;continue;}b.idle=rnd(4,14)/(.4+b.act);b.wait=0;b.sessEnd=1800;}else continue;}
+    if(!b.online){b.busy=0;if(Math.random()<botRate(b,vt)*STEP)botStart(b);continue;}
+    if(b.busy>0){b.busy-=STEP;if(b.busy<=0){b.busy=0;}else continue;}
     if(k%3===0)botManage(b);
     if(b.idle>0){b.idle-=STEP;if(b.idle>0)continue;}
     b.wait+=STEP;b.sessEnd-=STEP;if(b.sessEnd<=0){b.online=false;b.lastSeen=vt;continue;}
@@ -3187,10 +3188,13 @@ function catchUp(sec){
    for(let i=0;i<rdy.length-1;i++){const a=rdy[i],c=rdy[i+1];if(used.has(a)||used.has(c))continue;
     if(Math.abs(a.trophies-c.trophies)>60+Math.max(0,Math.max(a.wait,c.wait)-10)*8)continue;
     used.add(a);used.add(c);
-    const o=vmOut(a,c);settle(a,c,o.w);matchReward(a,o.w<0?0:o.w===0?1:-1,o.ca);matchReward(c,o.w<0?0:o.w===1?1:-1,o.cb);
-    a.busy=c.busy=rnd(150,200);a.wait=c.wait=0;}
+    // echter Kampf, komplett durchgespielt (nichts wird ausgewürfelt)
+    const m=world.startMatch(a,c);let n=0;while(!m.over&&n<7000){m.step(1/20);n++;}
+    const mi=world.matches.indexOf(m);if(mi>=0)world.matches.splice(mi,1);
+    if(a.online)a.busy=rnd(150,200);if(c.online)c.busy=rnd(150,200);}
   }
  }finally{Date.now=realNow;}
+ if(skipped)setTimeout(()=>toast('⏱ Bots caught up (part of the time skipped)'),500);
  for(const b of bots){b.busy=0;b.ready=false;b.search=null;b.wait=0;b.idle=rnd(1,8);b.sessEnd=1800;if(b.online&&!(b.left>0))b.left=1;}
 }
 globalThis.botCatchUp=catchUp;
