@@ -494,7 +494,7 @@ class Match{
     if(Math.abs(a.py-RY)<RH)a.x=clamp(a.x,bx-BW,bx+BW);else a.y=RY+(Math.sign(a.py-RY)||1)*RH;}}
  }
  step(dt){
-  if(this.over)return;this.t+=dt;const rate=(this.ot&&this.t>=300?3:this.t>=120?2:1)/2.8;
+  if(this.over)return;this.t+=dt;const rate=(this.ot&&this.t>=240?3:this.t>=120?2:1)/2.8;
   for(const k of[0,1]){this.el[k]=Math.min(10,this.el[k]+rate*dt);const b=this.brains[k];if(b)b.tick(this,k,dt);}
   for(const u of this.units)this.updUnit(u,dt);
   for(const t of this.towers)this.updTower(t,dt);
@@ -506,7 +506,8 @@ class Match{
   if(!this.over){const[a,b]=this.crowns;
    if(this.t>=180&&!this.ot){if(a!==b)return this.finish(a>b?0:1);this.ot=true;}
    if(this.ot){if(a!==b)return this.finish(a>b?0:1);
-    if(this.t>=360){const s=k=>this.tw[k].reduce((q,t)=>q+(t.dead?0:t.hp/t.maxhp),0),x=s(0),y=s(1);this.finish(Math.abs(x-y)<.01?-1:(x>y?0:1));}}}
+    if(this.t>=300){const mn=k=>this.tw[k].reduce((q,t)=>t.dead?q:Math.min(q,t.hp),1e9),x=mn(0),y=mn(1); // Tiebreak: der Turm mit den wenigsten Lebenspunkten fällt, bei Gleichstand Unentschieden
+     if(Math.abs(x-y)<1)return this.finish(-1);const w=x>y?0:1;this.crowns[w]++;this.finish(w);}}}
  }
 }
 
@@ -525,7 +526,7 @@ class Brain{
   this.arch=a;this.st=STYLES[{beatdown:0,cycle:1,control:2,bridge:3,siege:2,balanced:4}[a]];}this.est=5;this.cd=rnd(2,5);this.lane=Math.random()<.5?0:1;this.cr=0;this.cro=0;}
  seen(c,x,y){this.est=Math.max(0,this.est-c.cost);this.opSeen=this.opSeen||{};this.opSeen[c.id]=(this.opSeen[c.id]||0)+1;
   if(c.type!=='spell'&&y!=null){this.eLane=x<180?0:1;this.eCard=c;this.eT=this.tNow||0;}}
- tick(m,me,dt){this.tNow=m.t;this.est=Math.min(10,this.est+(m.ot&&m.t>=300?3:m.t>=120?2:1)/2.8*dt);this.cd-=dt;if(this.cd>0)return;this.cd=.12+Math.pow(1-this.pf.skill,1.3)*1.5+rnd(0,.2);this.think(m,me);}
+ tick(m,me,dt){this.tNow=m.t;this.est=Math.min(10,this.est+(m.ot&&m.t>=240?3:m.t>=120?2:1)/2.8*dt);this.cd-=dt;if(this.cd>0)return;this.cd=.12+Math.pow(1-this.pf.skill,1.3)*1.5+rnd(0,.2);this.think(m,me);}
  spellTarget(c,us,me){
   if(!us.length)return null;let best=null;
   if(c.kind&&c.kind!=='poison'&&c.kind!=='tornado'&&c.kind!=='log')return null;
@@ -864,7 +865,7 @@ function musStep(n,t,bat,sd){const key=bat?'bat':'menu',bar=Math.floor(n/8)%4,s=
   tn(MN(ch[s%3]+12),sd*.9,'square',.018,0,t,MG);if(mi>=0)tn(MN(PENT.bat[mi]),sd*1.9,'sawtooth',.03,0,t,MG);}
  else{tn(MN(ch[s%3]),sd*2.2,'triangle',.05,0,t,MG);if(s===0)tn(MN(ch[0]-12),sd*7,'sine',.1,0,t,MG);if(mi>=0)tn(MN(PENT.menu[mi]),sd*3,'sine',.045,0,t,MG);}}
 function musTick(){if(S.mute||!AC||AC.state!=='running'||!MG)return;const live=(mode==='battle'&&pm&&!pm.over)||(mode==='watch'&&wm&&!wm.over),mm=live?'bat':'menu',cur=pm&&mode==='battle'?pm:wm;
- const bpm=live?((cur&&cur.ot&&cur.t>=300)?165:(cur&&cur.t>=120)?144:124):84,sd=60/bpm/2;if(MUS.m!==mm){MUS.m=mm;MUS.step=0;MUS.next=AC.currentTime+.1;}
+ const bpm=live?((cur&&cur.ot&&cur.t>=240)?165:(cur&&cur.t>=120)?144:124):84,sd=60/bpm/2;if(MUS.m!==mm){MUS.m=mm;MUS.step=0;MUS.next=AC.currentTime+.1;}
  if(MUS.next<AC.currentTime-.3)MUS.next=AC.currentTime+.05;while(MUS.next<AC.currentTime+.3){musStep(MUS.step++,MUS.next,live,sd);MUS.next+=sd;}}
 setInterval(musTick,90);
 document.addEventListener('pointerdown',()=>{if(!S.mute){try{audio();}catch(e){}}});
@@ -1260,14 +1261,14 @@ function hud(m,watch){
  $('#oppAv').textContent=m.p[top].av||'👤';$('#oppName').textContent=m.p[top].name+' 🏆'+(m.p[top].trophies|0);$('#oppCrowns').innerHTML=crownsHTML(m.crowns[bot]);
  $('#meAv').textContent=m.p[bot].av||'👤';$('#meName').textContent=m.p[bot].name+' 🏆'+(m.p[bot].trophies|0);$('#meCrowns').innerHTML=crownsHTML(m.crowns[top]);
  if(watch){watchPanel($('#wTop'),m,top);watchPanel($('#wBot'),m,bot);}
- const tm=$('#timer');tm.textContent=m.ot?'⚡ '+fmt(360-m.t):fmt(180-m.t);tm.classList.toggle('dbl',m.t>=120);tm.style.color=m.ot&&m.t>=300?'#ff5a5a':'';
+ const tm=$('#timer');tm.textContent=m.ot?'⚡ '+fmt(300-m.t):fmt(180-m.t);tm.classList.toggle('dbl',m.t>=120);tm.style.color=m.ot&&m.t>=240?'#ff5a5a':'';
  if(!watch){const el=m.el[0];$('#elixFill').style.width=el/10*100+'%';$('#elixNum').textContent=Math.floor(el);
   const h=m.hand[0].join(',')+'|'+m.hand[0].map(id=>CARDS[id].cost<=el?1:0).join('')+'|'+view.sel+'|'+m.queue[0][0];
   if(h!==lastHand){lastHand=h;$('#cards').innerHTML=m.hand[0].map((id,i)=>cardHTML(id,S.cards[id].lvl,(CARDS[id].cost>el?'no ':'')+(view.sel===i?'sel':'')).replace('class="card','data-i="'+i+'" class="card')).join('');$('#nextCard').innerHTML='Next'+cardHTML(m.queue[0][0],0);}}
  if(!watch){const c=view.sel>=0&&CARDS[m.hand[0][view.sel]];setHTML($('#info'),c?`<span><b>${c.name} · ${c.role}</b><br>${c.desc}</span>`:'<span>Tap a card to see what it does.</span>','info');}
  $('#lblBtn').classList.toggle('off',S.labels===false);
  const b=$('#banner');if(m.t>=120&&m.t<122&&lastBan!==1){lastBan=1;b.textContent='DOUBLE ELIXIR!';b.classList.remove('on');void b.offsetWidth;b.classList.add('on');}
- if(m.ot&&m.t>=300&&m.t<302&&lastBan!==3){lastBan=3;b.textContent='TRIPLE ELIXIR!';b.classList.remove('on');void b.offsetWidth;b.classList.add('on');}
+ if(m.ot&&m.t>=240&&m.t<242&&lastBan!==3){lastBan=3;b.textContent='TRIPLE ELIXIR!';b.classList.remove('on');void b.offsetWidth;b.classList.add('on');}
  if(m.ot&&m.t<182&&lastBan!==2){lastBan=2;b.textContent='OVERTIME!';b.classList.remove('on');void b.offsetWidth;b.classList.add('on');}
 }
 function watchPanel(el,m,k){
@@ -1651,7 +1652,7 @@ const weak=(m,me,en)=>{const op=1-me,d=[0,0];for(const u of en)if(!mineHalf(me,u
  const s=k=>{const t=m.tw[op][k];return t.dead?-500:d[k]+t.hp*.03;};return s(0)<=s(1)?0:1;};
 Brain.prototype.pro2=function(m,me){
  const pf=this.pf,r=pf.raw!=null?pf.raw:pf.skill;if(r<.45)return false;
- const op=1-me,el=m.el[me],t=m.t,tri=m.ot&&t>=300,ot=m.ot,lead=m.crowns[me]-m.crowns[op];
+ const op=1-me,el=m.el[me],t=m.t,tri=m.ot&&t>=240,ot=m.ot,lead=m.crowns[me]-m.crowns[op];
  const hand=m.hand[me].map((id,i)=>({id,i,c:CARDS[id]})),aff=hand.filter(o=>o.c.cost<=el+1e-6);if(!aff.length)return false;
  const lvl=c=>m.p[me].lvl(c.id),sv=c=>c.count*(c.hp/10+c.dps*1.2)*sc(lvl(c));
  const en=m.units.filter(u=>u.team===op&&u.hp>0),fr=m.units.filter(u=>u.team===me&&u.hp>0&&!u.building);
@@ -1721,7 +1722,7 @@ const pt=Brain.prototype.think;
 Brain.prototype.think=function(m,me){let h=false;try{h=this.pro2(m,me);}catch(e){h=false;}if(h)return;return pt.call(this,m,me);};
 // Schnellere Reaktion im Triple-Elixier
 const ptick=Brain.prototype.tick;
-Brain.prototype.tick=function(m,me,dt){if(m.ot&&m.t>=300&&this.pf.skill>.5)this.cd-=dt*1.5;return ptick.call(this,m,me,dt);};
+Brain.prototype.tick=function(m,me,dt){if(m.ot&&m.t>=240&&this.pf.skill>.5)this.cd-=dt*1.5;return ptick.call(this,m,me,dt);};
 })();
 
 
@@ -2225,7 +2226,7 @@ Brain.prototype.bigCard=function(m,me){
 };
 Brain.prototype.save=function(m,me){
  const pf=this.pf,r=pf.raw!=null?pf.raw:pf.skill;if(r<.12)return 0;
- if(m.ot&&m.t>=300)return 0;                         // Triple-Elixier: nur noch Druck
+ if(m.ot&&m.t>=240)return 0;                         // Triple-Elixier: nur noch Druck
  const op=1-me,el=m.el[me],big=this.bigCard(m,me);if(!big)return 0;
  const en=m.units.filter(u=>u.team===op&&u.hp>0&&!u.building&&nearMine(me,u));
  const lanes=[[],[]];en.forEach(u=>lanes[u.x<180?0:1].push(u));
@@ -2384,7 +2385,7 @@ Brain.prototype.threat18=function(m,me){
 Brain.prototype.save=function(m,me){
  const sv=m.sv||(m.sv=[null,null]);sv[me]=null;const hold=this._hold&&m.t<this._hold;
  const pf=this.pf,r=pf.skill;if(r<.12)return 0;
- if(m.ot&&m.t>=300)return 0;
+ if(m.ot&&m.t>=240)return 0;
  const op=1-me,el=m.el[me],big=this.bigCard(m,me);if(!big)return 0;
  if(this.threat18(m,me)>=(hold?58:40)){this._hold=0;return 0;}                       // echte Bedrohung: normale Verteidigung
  const c=big.c,fr=m.units.filter(u=>u.team===me&&u.hp>0&&!u.building);
@@ -2414,7 +2415,7 @@ function frontPush(m,me){return m.units.reduce((q,u)=>q+(u.team===me&&u.hp>0&&!u
 Brain.prototype.persAct=function(m,me){
  if(this.pf.noBeh)return false;
  const B=this.beh,el=m.el[me];if(!B||m.t<2)return false;
- if(m.ot&&m.t>=300)return false;
+ if(m.ot&&m.t>=240)return false;
  const behind=m.t>=140&&m.crowns[me]<m.crowns[1-me];
  const th=this.threat18(m,me);
  if(B.spam&&th<40){
@@ -2485,7 +2486,7 @@ function lonelyTank(m,me){
 }
 const pa19=Brain.prototype.persAct;
 Brain.prototype.persAct=function(m,me){
- if(!this.pf.noSup&&m.t>=2&&!(m.ot&&m.t>=300)){
+ if(!this.pf.noSup&&m.t>=2&&!(m.ot&&m.t>=240)){
   const L=lonelyTank(m,me);
   if(L){
    const th=this.threat18?this.threat18(m,me):0;
