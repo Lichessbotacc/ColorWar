@@ -1079,13 +1079,13 @@ function renderTab(){
   const liveSet=new Set();world.matches.forEach(m=>{liveSet.add(m.A.id);liveSet.add(m.B.id);});
   setHTML(c,`<div class="sect">Leaderboard · ${list.length} Players</div><div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:92px;text-align:center">🤖 ${world.bots.length} Bots</b><button class="btn green mini" data-act="botAdd">➕</button></div><button class="btn red" style="width:100%;margin-bottom:10px" data-act="resetAsk">🔄 Reset everything</button><div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn blue" style="flex:1" data-act="exportSave">💾 Export</button><button class="btn blue" style="flex:1" data-act="importSave">📂 Import</button></div>${store.get(BACKUP_KEY)?'<button class="btn" style="width:100%;margin-bottom:10px" data-act="restoreAsk">↩️ Restore backup</button>':''}`+list.map((p,i)=>{
    let st='';if(p.me)st='<span class="rs">That’s you</span>';else{const act=p.act>.65?'very active':p.act>.35?'aktiv':'rarely online';
-    const status=liveSet.has(p.id)?'<span class="live">● LIVE</span>':p.inMatch?'<span class="live">● in battle</span>':p.online&&p.search!=null?'🔍 searching for opponent':p.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline';
+    const status=liveSet.has(p.id)?'<span class="live">● LIVE</span>'+(globalThis.chMatchOf&&chMatchOf(p.id)?' 🎯 Challenge':''):(p.chT>Date.now()&&!p.inMatch)?'🎯 searching Challenge':p.inMatch?'<span class="live">● in battle</span>':p.online&&p.search!=null?'🔍 searching for opponent':p.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline';
     st=`<span class="rs">${status} · ${act} · ${p.wins}S/${p.losses}N · Lv ${p.lvl}</span>`;}
    return`<div class="row ${p.me?'me':''} ${i===0?'gold1':i===1?'gold2':i===2?'gold3':''}" ${p.me?'':`data-act="bot" data-id="${p.id}"`}><div class="rk">${i+1}</div><div class="ra">${p.av}</div><div style="flex:1;min-width:0"><div class="rn">${p.name}</div>${st}</div><div class="rt">🏆 ${p.trophies}</div></div>`;}).join(''),'tab');
  }else{
   const ms=world.matches;
-  setHTML(c,`<div class="sect">📺 Ongoing battles (${ms.length})</div>`+(ms.length?ms.map(m=>`<div class="mrow"><div style="font-size:30px">${m.A.av}</div><div class="t">${m.A.name}<br><span class="rs">🏆${m.A.trophies}</span></div><div style="text-align:center"><div class="sc">${m.crowns[0]} : ${m.crowns[1]}</div><div style="font-size:11px">${m.ot?'Overtime':fmt(180-m.t)}</div></div><div class="t">${m.B.name}<br><span class="rs">🏆${m.B.trophies}</span></div><div style="font-size:30px">${m.B.av}</div><button class="btn red" style="padding:8px 10px" data-act="watch" data-id="${m.id}">▶</button></div>`).join(''):'<div class="stat">No battle running right now – continuing shortly …</div>')
-  +`<div class="sect">Latest results</div>`+(world.recent.length?world.recent.map(r=>`<div class="mrow" style="padding:6px 10px"><div class="t" style="text-align:left">${r.av} ${r.a}</div><div class="sc" style="font-size:17px">${r.ca}:${r.cb}</div><div class="t" style="text-align:right">${r.b} ${r.bv}</div><span class="chip">${r.w<0?'Draw':r.w===0?r.a+' ✓':r.b+' ✓'}</span></div>`).join(''):'<div class="stat">No results yet.</div>'),'tab');
+  setHTML(c,(globalThis.followHTML?followHTML():'')+`<div class="sect">📺 Ongoing battles (${ms.length})</div>`+(ms.length?ms.map(m=>`<div class="mrow"><div style="font-size:30px">${m.A.av}</div><div class="t">${S.follow===m.A.name?'👁 ':''}${m.A.name}<br><span class="rs">${m.ch&&globalThis.chInfo?chInfo(m.A):'🏆'+m.A.trophies}</span></div><div style="text-align:center"><div class="sc">${m.crowns[0]} : ${m.crowns[1]}</div><div style="font-size:11px">${m.ot?'Overtime':fmt(180-m.t)}</div>${m.ch?'<div class="chip">🎯 Challenge</div>':''}</div><div class="t">${S.follow===m.B.name?'👁 ':''}${m.B.name}<br><span class="rs">${m.ch&&globalThis.chInfo?chInfo(m.B):'🏆'+m.B.trophies}</span></div><div style="font-size:30px">${m.B.av}</div><button class="btn red" style="padding:8px 10px" data-act="watch" data-id="${m.id}">▶</button></div>`).join(''):'<div class="stat">No battle running right now – continuing shortly …</div>')
+  +`<div class="sect">Latest results</div>`+(world.recent.length?world.recent.map(r=>`<div class="mrow" style="padding:6px 10px"><div class="t" style="text-align:left">${r.av} ${r.a}</div><div class="sc" style="font-size:17px">${r.ca}:${r.cb}</div><div class="t" style="text-align:right">${r.b} ${r.bv}</div><span class="chip">${r.ch?'🎯 ':''}${r.w<0?'Draw':r.w===0?r.a+' ✓':r.b+' ✓'}</span></div>`).join(''):'<div class="stat">No results yet.</div>'),'tab');
  }
 }
 
@@ -3108,12 +3108,30 @@ Object.assign(ACT,{
  chQuit(){if(!S.ch)return;const c=claimCh();rd();if(c&&c.res)loot(c.type,c.res);else toast('Challenge finished: '+c.w+' wins'+(c.gold?' · +'+c.gold+' 🪙':''));}
 });
 const chOn=b=>!b.stu&&b.online&&!b.inMatch&&b.chT>Date.now();
-setInterval(()=>{const now=Date.now();for(const b of world.bots){if(b.stu||b.inMatch||!b.online||b.chT>now)continue;if(Math.random()<.008*(b.act==null?.5:b.act)){b.chT=now+rnd(30,100)*1000;b.search=null;}}},3000);
+setInterval(()=>{const now=Date.now();for(const b of world.bots){if(b.stu||b.inMatch||!b.online||b.chT>now)continue;if(Math.random()<.008*(b.act==null?.5:b.act)){b.chT=now+rnd(30,100)*1000;b.chS=now;b.search=null;}}},3000);
 const wuC=World.prototype.update;
 World.prototype.update=function(dt){const t=this.bots.filter(chOn);t.forEach(b=>{b.inMatch=true;});try{return wuC.call(this,dt);}finally{t.forEach(b=>{b.inMatch=false;});}};
 const poC=World.prototype.pickOpponent;
 World.prototype.pickOpponent=function(tr){const t=this.bots.filter(chOn);t.forEach(b=>{b.inMatch=true;});try{return poC.call(this,tr);}finally{t.forEach(b=>{b.inMatch=false;});}};
-const ra3=ACT.resetAll;ACT.resetAll=function(...a){S.ch=null;S.shop=null;S.fw=0;ra3.apply(this,a);};
+BKEYS.push('chr');
+globalThis.chInfo=b=>b.chr?(b.chr.k==='draft'?'Draft':'Classic')+' Challenge · '+b.chr.w+' W · '+b.chr.l+'/3 ✗':'Challenge';
+globalThis.chMatchOf=id=>world.matches.some(m=>m.ch&&(m.A.id===id||m.B.id===id));
+function chPair(w,dt){if(Math.random()>.6*dt)return;const now=Date.now(),c=w.bots.filter(b=>chOn(b)&&now-(b.chS||0)>6000);if(c.length<2)return;
+ const a=pick(c),b=pick(c.filter(x=>x!==a));
+ for(const x of[a,b])if(!x.chr||x.chr.w>=12||x.chr.l>=3)x.chr={k:Math.random()<.5?'draft':'classic',w:0,l:0};
+ const ar=arenaFor(Math.max(a.best||0,b.best||0)).i,all=PLAY_CARDS.filter(c=>c.ar<=ar).map(c=>c.id),pool=a.chr.k==='draft'||b.chr.k==='draft'?shuf(all).slice(0,24):all;
+ const ca=mkClone(a,pool),cb=mkClone(b,pool);a.inMatch=b.inMatch=true;a.chT=b.chT=0;a.search=b.search=null;
+ const m=new Match(wpro.call(w,ca),wpro.call(w,cb));m.id=w.id++;m.speed=w.speed;m.watch=false;m.A=a;m.B=b;m.ch=true;m.onEnd=()=>w.endMatch(m);w.matches.push(m);}
+const emC=World.prototype.endMatch;
+World.prototype.endMatch=function(m){if(!m.ch)return emC.call(this,m);
+ const a=m.A,b=m.B,w=m.winner,now=Date.now();
+ for(const[x,win,lose]of[[a,w===0,w===1],[b,w===1,w===0]]){if(x.chr){if(win)x.chr.w++;else if(lose)x.chr.l++;}
+  x.inMatch=false;x.idle=rnd(4,14);x.wait=0;x.search=null;x.chS=now;
+  if(!x.chr||x.chr.w>=12||x.chr.l>=3){x.chr=null;x.chT=0;}else x.chT=now+rnd(15,40)*1000;}
+ this.recent.unshift({a:a.name,b:b.name,av:a.av,bv:b.av,ca:m.crowns[0],cb:m.crowns[1],w,ch:1});if(this.recent.length>10)this.recent.length=10;};
+const wuP=World.prototype.update;
+World.prototype.update=function(dt){const r=wuP.call(this,dt);try{chPair(this,dt);}catch(e){}return r;};
+const ra3=ACT.resetAll;ACT.resetAll=function(...a){S.follow=null;S.ch=null;S.shop=null;S.fw=0;ra3.apply(this,a);};
 })();
 
 
@@ -3259,5 +3277,35 @@ function conv(n){
 }
 const mo=new MutationObserver(ms=>{mo.disconnect();try{for(const m of ms){if(m.type==='characterData')conv(m.target);else m.addedNodes.forEach(conv);}}finally{mo.observe(document.body,{childList:true,subtree:true,characterData:true});}});
 conv(document.body);mo.observe(document.body,{childList:true,subtree:true,characterData:true});
+})();
+
+// === PATCH: Einer Person dauerhaft zuschauen (Folgen) ===
+(function(){
+globalThis.followHTML=function(){const n=S.follow;if(!n)return'';const b=world.bots.find(x=>x.name===n);if(!b){S.follow=null;return'';}
+ const m=world.matches.find(x=>x.A===b||x.B===b);
+ const st=m?'⚔️ in battle'+(m.ch?' · 🎯 Challenge':'')+' · '+(m.ot?'Overtime':fmt(180-m.t)):b.inMatch?'⚔️ in a battle (against a player)':b.chT>Date.now()?'🎯 searching Challenge':b.online?'🟢 online'+(b.search!=null?' · 🔍 searching opponent':''):'⚪ offline';
+ return`<div class="sect">👁 Following</div><div class="mrow"><div style="font-size:30px">${b.av}</div><div class="t">${b.name}<br><span class="rs">${st}</span></div>${m?`<button class="btn red" style="padding:8px 10px" data-act="watch" data-id="${m.id}">▶</button>`:''}<button class="btn" style="padding:8px 10px" data-act="follow" data-id="${b.id}">✖</button></div>`;};
+const wb=document.getElementById('watchBar');
+[0,1].forEach(i=>{const b=document.createElement('button');b.className='btn blue fol';b.dataset.act='folSide';b.dataset.s=i;b.style.cssText='padding:8px 10px;font-size:12px;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';wb.appendChild(b);});
+function updFol(){const m=wm;if(!m)return;wb.querySelectorAll('.fol').forEach(b=>{const p=+b.dataset.s?m.B:m.A,on=S.follow===p.name;b.textContent=(on?'👁✓ ':'👁 ')+p.name;b.classList.toggle('on',on);});}
+const sw0=startWatch;startWatch=function(m){sw0(m);updFol();};
+const wp0=watchPanel;
+watchPanel=function(el,m,k){wp0(el,m,k);
+ if(m.ch&&globalThis.chInfo){const sp=el.querySelector('.wname span');if(sp&&!sp.dataset.c){sp.dataset.c=1;const p=m.p[k];sp.textContent=(p.av||'👤')+' '+p.name+' · 🎯 '+chInfo(k===0?m.A:m.B);}}};
+Object.assign(ACT,{
+ folSide(el){if(!wm)return;const p=+el.dataset.s?wm.B:wm.A;S.follow=S.follow===p.name?null:p.name;save();updFol();toast(S.follow?'👁 You follow '+p.name:'Unfollowed');},
+ follow(el){const b=world.bots[+el.dataset.id];if(!b)return;S.follow=S.follow===b.name?null:b.name;save();closeModal();lastHTML.tab='';renderTab();toast(S.follow?'👁 You follow '+b.name:'Unfollowed');}
+});
+const ab=ACT.bot;
+ACT.bot=function(el){ab.call(this,el);try{const b=world.bots[+el.dataset.id];if(!b)return;const btn=document.querySelector('#modal .mbox [data-act="close"]');
+ if(btn)btn.insertAdjacentHTML('beforebegin',`<button class="btn blue" style="width:100%;margin-top:8px" data-act="follow" data-id="${b.id}">${S.follow===b.name?'👁 Unfollow':'👁 Follow & watch'}</button>`);}catch(e){}};
+// Folgen: nach Kampfende automatisch zum nächsten Kampf der Person springen
+let waitT=0;
+setInterval(()=>{const n=S.follow;if(!n||mode!=='watch'||!wm)return;const b=world.bots.find(x=>x.name===n);if(!b||!(wm.A===b||wm.B===b))return;
+ if(!wm.over){wm._ov=0;return;}
+ wm._ov=wm._ov||Date.now();if(Date.now()-wm._ov<3500)return;
+ const m=world.matches.find(x=>(x.A===b||x.B===b)&&x!==wm);
+ if(m){startWatch(m);return;}
+ if(Date.now()-waitT>12000){waitT=Date.now();toast('👁 Waiting for the next battle of '+b.name+' …');}},1000);
 })();
 </script></body></html>
