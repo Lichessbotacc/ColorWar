@@ -2560,7 +2560,7 @@ globalThis.specialChests=function(){
   :`<div class="chest"><div class="ci">👑</div><div>Crown Chest</div><div>${c.n}/10 ♛</div></div>`;
  return`<div class="chests" style="grid-template-columns:1fr 1fr">${fh}${ch}</div>`;
 };
-function loot(type,r){const C=CHESTS[type];showModal(`<h2>${C.i} ${C.n}</h2><div style="text-align:center;font-size:22px;font-weight:900;margin:8px">🪙 +${r.gold}${r.gems?' &nbsp; 💎 +'+r.gems:''}</div><div class="slotrow">${r.cards.map(k=>`<div style="text-align:center">${cardHTML(k.id,0)}<div style="font-weight:900">×${k.n}${k.isNew?'<br><span style="color:#ffd75e">NEW!</span>':''}</div></div>`).join('')}</div><button class="btn green" style="width:100%" data-act="close">Great!</button>`);sfx(660,.2,'triangle',.06,500);}
+function loot_old(type,r){const C=CHESTS[type];showModal(`<h2>${C.i} ${C.n}</h2><div style="text-align:center;font-size:22px;font-weight:900;margin:8px">🪙 +${r.gold}${r.gems?' &nbsp; 💎 +'+r.gems:''}</div><div class="slotrow">${r.cards.map(k=>`<div style="text-align:center">${cardHTML(k.id,0)}<div style="font-weight:900">×${k.n}${k.isNew?'<br><span style="color:#ffd75e">NEW!</span>':''}</div></div>`).join('')}</div><button class="btn green" style="width:100%" data-act="close">Great!</button>`);sfx(660,.2,'triangle',.06,500);}
 
 // ---------- 2. Bot-Stimmung (Führung / Rückstand / schwache Türme) je nach Play style ----------
 const AH={turtle:1.5,schwer:1.1,beat:1.1,control:1.3,siege:1.3,punish:1.2,allround:1,air:1,swarm:.9,zange:.8,billig:.8,spam:.5,rush:.55,chaos:1};
@@ -2938,6 +2938,7 @@ function chestSVG(t,w){
  return`<svg viewBox="0 0 64 56" width="${w||46}" height="${Math.round((w||46)*.875)}" aria-hidden="true"><ellipse cx="32" cy="53" rx="26" ry="3" fill="#0006"/><rect x="6" y="28" width="52" height="24" rx="4" fill="${b}" stroke="${d}" stroke-width="2.5"/><path d="M6 30V24Q6 8 32 8Q58 8 58 24V30Z" fill="${l}" stroke="${d}" stroke-width="2.5" stroke-linejoin="round"/><rect x="5" y="27" width="54" height="5" rx="2" fill="${d}"/><rect x="13" y="13" width="6" height="14" fill="${m}" stroke="${d}"/><rect x="45" y="13" width="6" height="14" fill="${m}" stroke="${d}"/><rect x="13" y="32" width="6" height="19" fill="${m}" stroke="${d}"/><rect x="45" y="32" width="6" height="19" fill="${m}" stroke="${d}"/>${em}<rect x="26.5" y="29" width="11" height="12" rx="2.5" fill="${m}" stroke="${d}" stroke-width="1.8"/><circle cx="32" cy="34" r="1.8" fill="${d}"/><rect x="31.2" y="34" width="1.6" height="4" fill="${d}"/><path d="M10 22Q12 13 24 11" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2.5" stroke-linecap="round"/></svg>`;
 }
 for(const k in TIME)CHESTS[k].t=TIME[k];
+globalThis.chestSVG=chestSVG;globalThis.CHCOL=COL;
 for(const k in COL){CHESTS[k].i=chestSVG(k,26);CHESTS[k].col=COL[k];}
 const css=document.createElement('style');
 css.textContent=`.chest{border-color:var(--cc,#7a68e0)!important;gap:1px;position:relative}.chest.empty{border-color:#7a68e0!important}.chest svg{display:block;filter:drop-shadow(0 3px 2px #0008)}.chest .nm{font-size:10px;line-height:1.1}.chest.ready{box-shadow:0 0 14px var(--cc)}.chest.ready svg{animation:cbob .7s infinite alternate}@keyframes cbob{to{transform:translateY(-3px) scale(1.07)}}.chest .bar{width:80%;height:5px;border-radius:3px;background:#0007;overflow:hidden}.chest .bar i{display:block;height:100%;background:var(--cc)}.cyc{display:flex;align-items:center;gap:4px;justify-content:center;margin-top:8px;font-size:11px;font-weight:800;opacity:.9}.cyc svg{filter:drop-shadow(0 1px 1px #0008)}.cinfo td{padding:3px 6px;font-size:13px}`;
@@ -2983,7 +2984,7 @@ openChest=function(a,type){
  const cards=Object.entries(out).map(([id,n])=>{const d=a.cards[id],isNew=!d.own;d.own=true;d.copies+=isNew?n-1:n;return{id,n,isNew};});
  return{gold,cards};
 };
-function loot(type,r){const C=CHESTS[type];
+function loot_old(type,r){const C=CHESTS[type];
  showModal(`<h2 style="color:${COL[type]}">${C.n}</h2><div style="text-align:center">${chestSVG(type,86)}</div><div style="text-align:center;font-size:22px;font-weight:900;margin:8px">🪙 +${r.gold}${r.gems?' &nbsp; 💎 +'+r.gems:''}</div><div class="slotrow">${r.cards.map(k=>`<div style="text-align:center">${cardHTML(k.id,0)}<div style="font-weight:900">×${k.n}${k.isNew?'<br><span style="color:#ffd75e">NEW!</span>':''}</div></div>`).join('')}</div><button class="btn green" style="width:100%" data-act="close">Great!</button>`);sfx(660,.2,'triangle',.06,500);}
 function skipCost(ch){const C=CHESTS[ch.type],rem=ch.at?Math.max(0,(ch.at-Date.now())/1000):C.t;return Math.max(1,Math.ceil(rem/900));}
 function openSlot(i){const ch=S.chests[i];if(!ch)return;S.chests[i]=null;const r=openChest(S,ch.type);save();closeModal();renderTab();loot(ch.type,r);}
@@ -3007,6 +3008,7 @@ Object.assign(ACT,{
 // === PATCH: Shop, Freundschaftskämpfe, Challenges ===
 (function(){
 let MK=null,OV=null,PL=null;
+globalThis.mkType=()=>MK&&MK.t;
 const TLV={c:9,r:7,e:4,l:1},TL=id=>Math.min(RAR[CARDS[id].rar].max,TLV[CARDS[id].rar]);
 const allowed=()=>{const ar=arenaFor(S.best||0).i;return PLAY_CARDS.filter(c=>c.ar<=ar).map(c=>c.id);};
 const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
@@ -3324,5 +3326,138 @@ setInterval(()=>{const n=S.follow;if(!n||mode!=='watch'||!wm)return;const b=worl
  const m=world.matches.find(x=>(x.A===b||x.B===b)&&x!==wm);
  if(m){startWatch(m);return;}
  if(Date.now()-waitT>12000){waitT=Date.now();toast('👁 Waiting for the next battle of '+b.name+' …');}},1000);
+})();
+
+// === PATCH: Clan Wars (Tagesziel: Sieg = 3 Punkte, Draw = 1 Punkt, Top 10 Clans bekommen Kisten) ===
+(function(){
+const dayN=()=>{const d=new Date(Date.now());return Math.floor((Date.now()-d.getTimezoneOffset()*6e4)/864e5);};
+const botOf=k=>world.bots.find(b=>'b:'+b.name===k);
+const myClan=()=>S.clans.find(c=>c.mem.some(m=>m.k==='me'));
+const cw=()=>{if(!S.cw||typeof S.cw!=='object'||!S.cw.p)S.cw={d:dayN(),p:{},last:null};return S.cw;};
+const CARDS_FOR=rank=>15*(11-rank);   // Platz 10 = 15 Karten, Platz 9 = 30, ... Platz 1 = 150
+globalThis.cwCards=CARDS_FOR;
+const shuf=a=>a.slice().sort(()=>Math.random()-.5);
+// Belohnung: Menge nach Platz, Seltenheit nach Platz, Pool nach Arena des Empfängers
+function cwLoot(a,rank){
+ const n=CARDS_FOR(rank),ar=arenaFor(a.best||a.trophies||0).i,pool=PLAY_CARDS.filter(c=>c.ar<=ar),out={};
+ const leg=Math.random()<(rank===1?.2:rank<=3?.12:rank<=6?.06:.03)?1:0,epic=Math.round(n*(rank<=3?.09:.06)),rare=Math.round(n*.25),com=Math.max(0,n-epic-rare-leg);
+ const give=(rar,q,m)=>{if(q<=0)return 0;const cand=shuf(pool.filter(c=>c.rar===rar)).slice(0,m);if(!cand.length)return q;
+  const w=cand.map(()=>.5+Math.random()),tot=w.reduce((x,y)=>x+y,0);let left=q;
+  cand.forEach((c,i)=>{const v=i===cand.length-1?left:Math.min(left,Math.max(1,Math.round(q*w[i]/tot)));left-=v;if(v>0)out[c.id]=(out[c.id]||0)+v;});return 0;};
+ let q=give('l',leg,1);q=give('e',epic+q,3);q=give('r',rare+q,4);give('c',com+q,6);
+ const gold=Math.round(50*(11-rank)*(1+ar*.3));a.gold+=gold;
+ const cards=Object.entries(out).map(([id,k])=>{const d=a.cards[id],isNew=!d.own;d.own=true;d.copies+=isNew?k-1:k;return{id,n:k,isNew};});
+ cards.sort((x,y)=>'crel'.indexOf(CARDS[y.id].rar)-'crel'.indexOf(CARDS[x.id].rar));
+ return{gold,cards};
+}
+function settle(){
+ const w=cw(),list=S.clans.filter(c=>w.p[c.id]&&w.p[c.id].t>0).sort((a,b)=>w.p[b.id].t-w.p[a.id].t||b.mem.length-a.mem.length).slice(0,10),res=[];
+ list.forEach((c,i)=>{const rank=i+1,r=w.p[c.id];res.push({name:c.name,badge:c.badge,t:r.t,rank});
+  for(const k in r.m){if(r.m[k]<1||!c.mem.some(m=>m.k===k))continue;const a=k==='me'?S:botOf(k);if(!a)continue;
+   const l=cwLoot(a,rank);if(k==='me'){(S.cwPend=S.cwPend||[]).push({rank,clan:c.name,t:r.m[k],l});}}});
+ w.last={res,at:Date.now()};w.p={};w.d=dayN();save();
+}
+const roll=()=>{if(dayN()>cw().d)settle();};
+function add(k,p){if(p<=0)return;const c=S.clans.find(c=>c.mem.some(m=>m.k===k));if(!c)return;roll();const w=cw(),r=w.p[c.id]||(w.p[c.id]={t:0,m:{}});r.t+=p;r.m[k]=(r.m[k]||0)+p;}
+const pts=(w,side)=>w<0?1:w===side?3:0;
+// Bot-Kämpfe (keine Challenges)
+const em=World.prototype.endMatch;
+World.prototype.endMatch=function(m){const r=em.call(this,m);
+ try{if(!m.ch){add('b:'+m.A.name,pts(m.winner,0));add('b:'+m.B.name,pts(m.winner,1));}}catch(e){}return r;};
+// Deine Kämpfe (keine Challenges, Freundschaftskämpfe, Lektionen)
+const sr=showResult;
+showResult=function(m){try{if(!m.lesson&&!m.ch&&!(globalThis.mkType&&mkType()))add('me',pts(m.winner,0));}catch(e){}return sr.call(this,m);};
+// Anzeige im Clan-Tab
+const rt=renderTab;
+renderTab=function(){rt();if(tab!=='clan')return;const c=$('#content');if(!c)return;
+ let b=c.querySelector('#cwBox');if(!b){b=document.createElement('div');b.id='cwBox';c.insertBefore(b,c.firstChild);}
+ const h=boxHTML();if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h;}};
+function boxHTML(){
+ roll();const w=cw(),mc=myClan(),now=new Date(Date.now()),end=new Date(now);end.setHours(24,0,0,0);
+ const all=S.clans.filter(c=>w.p[c.id]&&w.p[c.id].t>0).sort((a,b)=>w.p[b.id].t-w.p[a.id].t||b.mem.length-a.mem.length);
+ const row=(c,i)=>`<div class="row ${mc===c?'me':''}" style="cursor:default"><div class="rk">${i+1}</div><div class="ra">${c.badge}</div><div style="flex:1;min-width:0"><div class="rn">${c.name}</div><span class="rs">${i<10?'🎁 '+CARDS_FOR(i+1)+' cards per member':'not in top 10'}</span></div><div class="rt">${w.p[c.id].t} P</div></div>`;
+ let h=`<div class="sect">⚔️ Clan Wars <span class="chip">ends in ${globalThis.fdur?fdur((end-now)/1000):''}</span></div><div class="stat" style="margin:0 0 6px;text-align:left">Every member collects for the clan until midnight: <b>win = 3 points, draw = 1 point</b> (normal battles, no challenges). The top 10 clans get chests: place 10 = 15 cards, place 9 = 30 … place 1 = 150 cards, plus gold. The better the place, the more Rare/Epic cards (and a small chance of a Legendary). You need at least 1 point yourself.</div>`;
+ if(mc){const r=w.p[mc.id],ri=all.indexOf(mc);h+=`<div class="stat" style="margin:0 0 6px"><b>${mc.name}</b>: ${r?r.t:0} points · ${ri>=0?'place '+(ri+1):'no points yet'} · you: ${r&&r.m.me?r.m.me:0} P</div>`;}else h+=`<div class="stat" style="margin:0 0 6px">Join a clan to take part.</div>`;
+ h+=all.slice(0,10).map(row).join('')||'<div class="stat">No points yet today.</div>';
+ if(mc&&all.indexOf(mc)>=10)h+=row(mc,all.indexOf(mc));
+ const L=w.last;if(L&&L.res&&L.res.length)h+=`<div class="stat" style="margin-top:6px">Yesterday: ${L.res.slice(0,3).map((r,i)=>['🥇','🥈','🥉'][i]+' '+r.name+' ('+r.t+' P)').join(' · ')}</div>`;
+ return h;
+}
+// Belohnung anzeigen
+function showCw(p){const t=p.rank<=2?'magic':p.rank<=5?'giant':p.rank<=8?'gold':'silver';globalThis.loot(t,p.l,'Clan Wars · place '+p.rank);}
+setInterval(()=>{try{roll();
+ if(S.cwPend&&S.cwPend.length&&mode==='menu'&&$('#modal').classList.contains('hidden')&&$('#vs').classList.contains('hidden')&&$('#result').classList.contains('hidden')){const p=S.cwPend.shift();save();showCw(p);lastHTML.tab='';renderTab();}}catch(e){}},3000);
+const ra=ACT.resetAll;ACT.resetAll=function(...a){S.cw=null;S.cwPend=null;ra.apply(this,a);};
+})();
+
+// === PATCH: Kisten öffnen wie Clash Royale 2017 (Kiste wackelt & platzt auf, Gold, Gems, dann Karte für Karte antippen) ===
+(function(){
+const st=document.createElement('style');
+st.textContent=`#chSeq{position:absolute;inset:0;z-index:70;background:radial-gradient(circle at 50% 42%,#4a38b8 0,#1a1250 55%,#07041a 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;text-align:center;cursor:pointer}
+#chSeq.lg{background:radial-gradient(circle at 50% 42%,#ffb347 0,#7a2a8c 50%,#07041a 100%)}
+#chSeq .rays{position:absolute;left:50%;top:44%;width:900px;height:900px;margin:-450px 0 0 -450px;background:repeating-conic-gradient(from 0deg,#ffffff20 0 8deg,transparent 8deg 20deg);border-radius:50%;animation:sqspin 14s linear infinite;pointer-events:none;-webkit-mask-image:radial-gradient(circle,#000 8%,transparent 62%);mask-image:radial-gradient(circle,#000 8%,transparent 62%)}
+@keyframes sqspin{to{transform:rotate(360deg)}}
+#chSeq .stage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:100%;padding:0 14px}
+#chSeq .ttl{font-size:22px;font-weight:900;text-shadow:0 3px 0 #000a;letter-spacing:1px}
+#chSeq .hint{position:absolute;bottom:26px;left:0;right:0;font-size:13px;font-weight:800;opacity:.75;animation:blink 1.2s infinite;z-index:2}
+#chSeq .shk{animation:sqshk 1.3s ease-in forwards;transform-origin:50% 90%}
+@keyframes sqshk{0%{transform:rotate(0) scale(1)}10%{transform:rotate(-5deg)}20%{transform:rotate(5deg)}30%{transform:rotate(-8deg)}40%{transform:rotate(8deg)}55%{transform:rotate(-11deg) scale(1.08)}70%{transform:rotate(11deg) scale(1.15)}85%{transform:rotate(-13deg) scale(1.22)}100%{transform:rotate(0) scale(1.35)}}
+#chSeq .flash{position:absolute;inset:0;background:#fff;opacity:0;z-index:5;pointer-events:none;animation:sqfl 1.5s .9s ease-out forwards}
+@keyframes sqfl{0%{opacity:0}45%{opacity:1}100%{opacity:0}}
+#chSeq .pop{animation:sqpop .5s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes sqpop{0%{transform:scale(.15) rotate(-10deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+#chSeq .coin{position:absolute;z-index:1;font-size:34px;animation:sqcf .9s ease-in both}
+@keyframes sqcf{0%{transform:translateY(-260px) scale(.5);opacity:0}25%{opacity:1}100%{transform:translateY(60px) scale(1)}}
+#chSeq .big{font-size:96px;line-height:1}
+#chSeq .num{font-size:54px;font-weight:900;text-shadow:0 4px 0 #000a;color:#ffe48a}
+#chSeq.gm .num{color:#bff1ff}
+#chSeq .lab{font-size:15px;font-weight:900;opacity:.85;letter-spacing:2px}
+#chSeq .bigc{filter:drop-shadow(0 0 22px var(--gc,#fff)) drop-shadow(0 0 8px var(--gc,#fff))}
+#chSeq .bigc .card{--cw:min(158px,40vw);cursor:default}
+#chSeq .rb{padding:3px 20px;border-radius:12px;font-weight:900;letter-spacing:3px;font-size:14px;background:var(--gc);color:#fff;text-shadow:0 2px 0 #0008;border:2px solid #fff8}
+#chSeq .cn{font-size:26px;font-weight:900;text-shadow:0 3px 0 #000a}
+#chSeq .cq{font-size:38px;font-weight:900;color:#ffd75e;text-shadow:0 3px 0 #000a}
+#chSeq .newb{background:linear-gradient(#ff7b6b,#d42f2f);border:2px solid #fff;border-radius:10px;padding:3px 14px;font-weight:900;letter-spacing:2px;animation:sqpop .4s .2s both}
+#chSeq .bar{width:min(240px,70vw)}
+#chSeq .cnt{font-size:12px;font-weight:800;opacity:.7}
+.g-c{--gc:#4f9dff}.g-r{--gc:#ff9a2f}.g-e{--gc:#b45cff}.g-l{--gc:#ffe14a}
+#chSeq .rb.g-l{background:linear-gradient(90deg,#5ff0d8,#ff58b8,#ffe14a);}
+#chSeq .lfl{position:absolute;inset:0;background:#fff;z-index:5;opacity:0;pointer-events:none;animation:sqfl 1.1s ease-out forwards}`;
+document.head.appendChild(st);
+const RNM={c:'COMMON',r:'RARE',e:'EPIC',l:'LEGENDARY'};
+let SEQ=null;
+function box(){let e=document.getElementById('chSeq');if(!e){e=document.createElement('div');e.id='chSeq';e.dataset.act='seqNext';document.getElementById('app').appendChild(e);}return e;}
+function stop(){if(!SEQ)return;clearTimeout(SEQ.tm);clearInterval(SEQ.iv);}
+function count(el,v){let i=0;const n=28;SEQ.iv=setInterval(()=>{i++;el.textContent=Math.round(v*Math.min(1,i/n));try{sfx(500+i*14,.04,'triangle',.03);}catch(e){}if(i>=n)clearInterval(SEQ.iv);},32);}
+function show(i){
+ stop();const e=box(),S_=SEQ;S_.i=i;e.classList.remove('lg','gm');
+ if(i>=S_.steps.length){e.remove();SEQ=null;lastHTML.tab='';try{renderTab();}catch(x){}return;}
+ const p=S_.steps[i];let h='';
+ if(p.k==='chest'){
+  const col=(globalThis.CHCOL||{})[S_.type]||'#ffd75e';
+  h=`<div class="rays"></div><div class="stage"><div class="ttl" style="color:${col}">${S_.title}</div><div class="shk">${globalThis.chestSVG?chestSVG(S_.type,230):''}</div></div><div class="flash"></div><div class="hint">Opening …</div>`;
+  e.innerHTML=h;
+  try{for(let k=0;k<9;k++)setTimeout(()=>sfx(110+k*12,.12,'square',.04,-30),k*130);setTimeout(()=>{sfx(900,.4,'sawtooth',.05,500);sfx(300,.5,'sine',.08,-100);},1000);}catch(x){}
+  S_.tm=setTimeout(()=>{if(SEQ===S_)show(i+1);},1900);return;}
+ if(p.k==='gold'||p.k==='gems'){
+  const g=p.k==='gold',ic=g?'🪙':'💎';e.classList.toggle('gm',!g);
+  let coins='';for(let k=0;k<(g?16:9);k++)coins+=`<span class="coin" style="left:${8+Math.random()*84}%;top:${20+Math.random()*30}%;animation-delay:${(Math.random()*.6).toFixed(2)}s">${ic}</span>`;
+  h=`<div class="rays"></div>${coins}<div class="stage"><div class="big pop">${ic}</div><div class="num">+<span id="seqN">0</span></div><div class="lab">${g?'GOLD':'GEMS'}</div></div><div class="hint">Tap to continue</div>`;
+  e.innerHTML=h;count(e.querySelector('#seqN'),p.v);try{sfx(g?880:1200,.2,'triangle',.05,400);}catch(x){}return;}
+ const c=p.c,cd=CARDS[c.id],d=S.cards[c.id],lg=cd.rar==='l',max=RAR[cd.rar].max,nd=d.lvl<max?need(c.id,d.lvl):0;
+ e.classList.toggle('lg',lg);
+ const prog=c.isNew?'<div class="newb">NEW CARD!</div>':nd?`<div class="bar"><i style="width:${Math.min(100,d.copies/nd*100)}%"></i><span>${d.copies} / ${nd}</span></div>`:'<div class="cnt">MAX LEVEL</div>';
+ h=`${lg?'<div class="lfl"></div>':''}<div class="rays"></div><div class="stage g-${cd.rar}"><div class="cnt">${p.i+1} / ${p.n}</div><div class="rb g-${cd.rar} pop">${RNM[cd.rar]}</div><div class="bigc pop">${cardHTML(c.id,d.lvl)}</div><div class="cn pop">${cd.name}</div><div class="cq pop">×${c.n}</div>${prog}</div><div class="hint">${p.i+1<p.n?'Tap for next card':'Tap to finish'}</div>`;
+ e.innerHTML=h;
+ try{const base={c:520,r:620,e:740,l:880}[cd.rar];sfx(base,.2,'triangle',.06,base*.5);setTimeout(()=>sfx(base*1.5,.25,'triangle',.05),120);if(lg)[0,1,2,3,4].forEach(k=>setTimeout(()=>sfx(660+k*140,.25,'triangle',.06),k*110));}catch(x){}
+}
+globalThis.loot=function(type,r,title){
+ const C=CHESTS[type]||CHESTS.wood,o='crel';
+ const cards=(r.cards||[]).slice().sort((a,b)=>o.indexOf(CARDS[a.id].rar)-o.indexOf(CARDS[b.id].rar)||a.n-b.n);
+ const steps=[{k:'chest'}];if(r.gold)steps.push({k:'gold',v:r.gold});if(r.gems)steps.push({k:'gems',v:r.gems});
+ cards.forEach((c,i)=>steps.push({k:'card',c,i,n:cards.length}));
+ stop();SEQ={type,title:title||C.n,steps,i:-1};box();show(0);
+};
+ACT.seqNext=function(){if(!SEQ)return;const p=SEQ.steps[SEQ.i];show(SEQ.i+1);};
 })();
 </script></body></html>
