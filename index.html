@@ -4081,45 +4081,114 @@ lastHTML={};renderTab();
 })();
 
 
-// === PATCH: Admin-Bereich (Firebase-Anmeldung + Realtime Database admins/{uid} = true) ===
+// === PATCH: Accounts (Firebase Auth + Cloud-Save + Admin + Test-Runde fuer neue Spieler) ===
 (function(){
 const SDK='https://www.gstatic.com/firebasejs/12.10.0/';
 const DB_URL='https://clash-royale-20258-default-rtdb.europe-west1.firebasedatabase.app';
-const ADMIN_EMAILS=['Berkay1337kahraman@gmail.com'];   // <-- HIER deine Admin-E-Mail eintragen
-const ADMIN_UIDS=[];                     // <-- optional: User-IDs eintragen
+const ADMIN_EMAILS=['Berkay1337kahraman@gmail.com'];
+const ADMIN_UIDS=[];
 const ONLY_ADMIN=['botAdd','botDel','resetAsk','resetAll','exportSave','importSave','restoreAsk','restore'];
-let admin=false,F=null,loading=null,checking=Promise.resolve();
+let admin=false,F=null,loading=null,user=null,checking=Promise.resolve(),testMatch=false,lastUp='',busy=false;
 const css=document.createElement('style');
-css.textContent=ONLY_ADMIN.map(a=>`body:not(.admin) [data-act="${a}"]`).join(',')+'{display:none!important}';
+css.textContent=ONLY_ADMIN.map(a=>`body:not(.admin) [data-act="${a}"]`).join(',')+'{display:none!important}#accStrip{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;padding:5px 8px;background:rgba(0,0,0,.35);font-size:12px;font-weight:800}#accStrip button{padding:4px 10px;font-size:12px;min-height:0}#top .av,#top .nm{cursor:pointer}';
 document.head.appendChild(css);
-// Nur Klicks (mit Element) werden gesperrt – das Spiel selbst darf z. B. weiter neue Bots hinzufügen
 for(const a of ONLY_ADMIN){const f=ACT[a];ACT[a]=function(el,...r){if(el&&!admin)return toast('🔒 Admin only');return f.call(this,el,...r);};}
 const setAdmin=v=>{admin=v;document.body.classList.toggle('admin',v);};
-function load(){
+const IS='width:100%;padding:10px;border-radius:10px;border:0;font-weight:800;font-size:15px;margin-bottom:8px;user-select:text;-webkit-user-select:text';
+const inp=(id,type,ph,ac,val)=>`<input id="${id}" type="${type}" placeholder="${ph}" autocomplete="${ac}" value="${val||''}" style="${IS}">`;
+const note=t=>`<div style="text-align:center;font-size:13px;margin-bottom:10px">${t}</div>`;
+const val=id=>($('#'+id)||{}).value||'';
+const redraw=()=>{save();lastHTML={};renderTab();};
+const cleanName=n=>String(n).replace(/[<>&"]/g,'').trim().slice(0,16);
+function errMsg(e){const c=String(e&&e.code||'').replace('auth/','');
+ return({'email-already-in-use':'This email is already registered','invalid-email':'Invalid email address','weak-password':'Password needs at least 6 characters','invalid-credential':'Wrong email or password','wrong-password':'Wrong email or password','user-not-found':'Wrong email or password','too-many-requests':'Too many attempts – try again later','network-request-failed':'No connection','operation-not-allowed':'Email/password sign-in is not enabled in Firebase','missing-password':'Enter your password'})[c]||('Error: '+(c||'unknown'));}
+
+function fbLoad(){
  return loading=loading||(async()=>{
   const res=await fetch('/__/firebase/init.json');if(!res.ok)throw new Error('no config');const cfg=await res.json();
   const[A,U,D]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-database.js'].map(f=>import(SDK+f)));
   const app=A.initializeApp(cfg),auth=U.getAuth(app),db=D.getDatabase(app,DB_URL);
   let first;const ready=new Promise(r=>first=r);
-  U.onAuthStateChanged(auth,user=>{setAdmin(false);
-   checking=(async()=>{if(!user)return;const em=(user.email||'').toLowerCase();if(ADMIN_EMAILS.some(x=>x.toLowerCase()===em)||ADMIN_UIDS.includes(user.uid)){if(auth.currentUser===user)setAdmin(true);return;}try{const d=await D.get(D.ref(db,'admins/'+user.uid));if(auth.currentUser===user)setAdmin(d.val()===true);}catch(e){console.warn('Admin check failed',e.code||e);}})();
-   checking.then(first);});
-  await ready;return F={auth,U};
+  U.onAuthStateChanged(auth,u=>{user=u;setAdmin(false);
+   checking=(async()=>{if(!u)return;const em=(u.email||'').toLowerCase();
+    if(ADMIN_EMAILS.some(x=>x.toLowerCase()===em)||ADMIN_UIDS.includes(u.uid)){if(auth.currentUser===u)setAdmin(true);return;}
+    try{const d=await D.get(D.ref(db,'admins/'+u.uid));if(auth.currentUser===u)setAdmin(d.val()===true);}catch(e){console.warn('Admin check failed',e.code||e);}})();
+   checking.then(()=>{strip();first();});});
+  await ready;return F={auth,U,D,db};
  })().catch(e=>{loading=null;throw e;});
 }
-const box=h=>showModal(`<h2>🔐 Admin</h2>${h}<button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);
-const note=t=>`<div style="text-align:center;font-size:13px;margin-bottom:10px">${t}</div>`;
-function panel(){const u=F.auth.currentUser;
- if(!u)return box(note('Sign in with your admin account.')+'<input id="admMail" type="email" placeholder="E-Mail" autocomplete="username" style="width:100%;padding:10px;border-radius:10px;border:0;font:800 15px inherit;margin-bottom:8px;user-select:text;-webkit-user-select:text"><input id="admPw" type="password" placeholder="Passwort" autocomplete="current-password" style="width:100%;padding:10px;border-radius:10px;border:0;font:800 15px inherit;margin-bottom:10px;user-select:text;-webkit-user-select:text"><button class="btn green" style="width:100%" data-act="admLogin">Sign in</button>');
- box(note((admin?'✅ Admin mode is active. Admin buttons are in the Ranks tab.':'This account is not an admin.')+'<br><br>Your user ID:<br><b id="admUid" style="user-select:text;-webkit-user-select:text;word-break:break-all"></b>')+'<button class="btn red" style="width:100%" data-act="admLogout">Sign out</button>');
- $('#admUid').textContent=u.uid;}
+async function need(){if(F)return true;try{await fbLoad();return true;}catch(e){toast('Accounts only work on the live website');return false;}}
+
+// ---- Cloud-Speicher ----
+async function cloudGet(){const d=await F.D.get(F.D.ref(F.db,'saves/'+user.uid+'/json'));return d.exists()?d.val():null;}
+async function cloudPut(force){if(!user||!F)return false;const raw=snapshot();if(!force&&raw===lastUp)return true;
+ try{await F.D.set(F.D.ref(F.db,'saves/'+user.uid),{json:raw,updated:F.D.serverTimestamp()});lastUp=raw;return true;}
+ catch(e){console.warn('Cloud save failed',e.code||e);return false;}}
+setInterval(()=>{if(user&&!document.hidden)cloudPut(false);},45000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cloudPut(false);});
+
+// ---- Leiste unter dem Kopf: Gast-Hinweis ----
+function strip(){let s=$('#accStrip');
+ if(!s){s=document.createElement('div');s.id='accStrip';const c=$('#content');c.parentNode.insertBefore(s,c);}
+ if(user){s.style.display='none';return;}
+ s.style.display='flex';s.innerHTML='👤 Guest · progress only on this device <button class="btn green" data-act="accOpen">Sign in</button>';}
+
+// ---- Fenster ----
+const close=`<button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`;
+function viewLogin(){showModal(`<h2>👑 Sign in</h2>${note('Welcome back! Your progress loads from the cloud.')}${inp('lgMail','email','Email','username')}${inp('lgPw','password','Password','current-password')}<button class="btn green" style="width:100%" data-act="accLogin">Sign in</button><button class="btn blue" style="width:100%;margin-top:8px" data-act="accView" data-v="register">Create new account</button><button class="btn" style="width:100%;margin-top:8px;font-size:12px" data-act="accReset">Forgot password?</button>${close}`);}
+function viewRegister(){showModal(`<h2>👑 Create account</h2>${note('Free · saves your progress and lets you play on any device.')}${inp('rgName','text','Player name (2–16 characters)','nickname',S.name==='You'?'':S.name)}${inp('rgMail','email','Email','username')}${inp('rgPw','password','Password (min. 6 characters)','new-password')}<button class="btn green" style="width:100%" data-act="accRegister">Create account</button><button class="btn blue" style="width:100%;margin-top:8px" data-act="accView" data-v="login">I already have an account</button>${close}`);}
+function viewMenu(){
+ if(!user)return showModal(`<h2>👤 Guest</h2>${note('Your progress is only saved on this device.')}<input id="plName" type="text" maxlength="16" value="${S.name}" style="${IS}"><button class="btn green" style="width:100%" data-act="plSave">Save name</button><button class="btn blue" style="width:100%;margin-top:8px" data-act="accView" data-v="login">Sign in</button><button class="btn" style="width:100%;margin-top:8px" data-act="accView" data-v="register">Create account</button>${close}`);
+ showModal(`<h2>👤 Account</h2>${note((user.email||'')+(admin?'<br>🔐 Admin mode active':'')+'<br>☁️ Progress is saved automatically')}<input id="plName" type="text" maxlength="16" value="${S.name}" style="${IS}"><button class="btn green" style="width:100%" data-act="plSave">Save name</button><button class="btn blue" style="width:100%;margin-top:8px" data-act="accSync">☁️ Save now</button><button class="btn red" style="width:100%;margin-top:8px" data-act="accLogout">Sign out</button>${close}`);}
+function welcome(){showModal(`<h2>👑 Welcome!</h2>${note('New here? Play a quick test battle against a bot – no sign-up needed.')}<button class="btn green big" style="width:100%" data-act="accTest">⚔️ Start test battle</button><button class="btn blue" style="width:100%;margin-top:8px" data-act="accView" data-v="login">I already have an account</button>`);}
+function promptSave(){showModal(`<h2>💾 Save your progress?</h2>${note('Nice first battle! Create a free account so you never lose your trophies, cards and chests.')}<button class="btn green big" style="width:100%" data-act="accView" data-v="register">Create account</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Maybe later</button>`);}
+
+// ---- Test-Runde ----
+function testBattle(){if(searching||mode!=='menu')return;
+ const opp=world.bots.filter(b=>!b.inMatch).sort((a,b)=>(a.skill||0)-(b.skill||0))[0]||world.bots[0];if(!opp)return;
+ testMatch=true;popp=opp;opp.search=null;opp.inMatch=true;beginMatch(opp);}
+const rc=ACT.resClose;
+ACT.resClose=function(...a){const r=rc.apply(this,a);if(testMatch){testMatch=false;if(!user)setTimeout(promptSave,500);}return r;};
+
+// ---- Aktionen ----
+async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){toast(errMsg(e));}busy=false;}
 Object.assign(ACT,{
- async admOpen(){box(note('Connecting …'));try{await load();await checking;panel();}catch(e){box(note('Admin login only works on your Firebase Hosting website, with a web app registered in the project.'));}},
- admLogin(){if(!F)return;const{auth,U}=F;
-  U.signInWithEmailAndPassword(auth,($('#admMail').value||'').trim(),$('#admPw').value||'').then(async()=>{await checking;lastHTML={};renderTab();panel();}).catch(e=>toast('Sign-in failed: '+String(e.code||'error').replace('auth/','')));},
- async admLogout(){if(!F)return;await F.U.signOut(F.auth);lastHTML={};renderTab();panel();}
+ accOpen(){viewMenu();if(!user)need();},
+ accView(el){need();(el&&el.dataset.v==='register')?viewRegister():viewLogin();},
+ accTest(){closeModal();testBattle();},
+ accRegister(){run(async()=>{
+  const n=cleanName(val('rgName')),em=val('rgMail').trim(),pw=val('rgPw');
+  if(n.length<2)return toast('Name too short');
+  if(world.bots.some(b=>b.name.toLowerCase()===n.toLowerCase()))return toast('Name already taken');
+  if(!em.includes('@'))return toast('Invalid email address');
+  if(pw.length<6)return toast('Password needs at least 6 characters');
+  if(!await need())return;
+  const c=await F.U.createUserWithEmailAndPassword(F.auth,em,pw);user=c.user;
+  try{await F.U.updateProfile(c.user,{displayName:n});}catch(e){}
+  S.name=n;await checking;await cloudPut(true);strip();closeModal();lastHTML={};redraw();toast('🎉 Account created – progress saved!');});},
+ accLogin(){run(async()=>{
+  const em=val('lgMail').trim(),pw=val('lgPw');
+  if(!em||!pw)return toast('Enter email and password');
+  if(!await need())return;
+  await F.U.signInWithEmailAndPassword(F.auth,em,pw);user=F.auth.currentUser;await checking;strip();
+  let raw=null;try{raw=await cloudGet();}catch(e){}
+  if(raw&&parseSave(raw)){toast('☁️ Loading your account …');replaceSave(raw);return;}
+  await cloudPut(true);closeModal();lastHTML={};redraw();toast('✅ Signed in');});},
+ accReset(){run(async()=>{const em=val('lgMail').trim();if(!em.includes('@'))return toast('Enter your email first');
+  if(!await need())return;await F.U.sendPasswordResetEmail(F.auth,em);toast('📧 Reset email sent');});},
+ accSync(){run(async()=>{toast(await cloudPut(true)?'☁️ Saved':'⚠️ Cloud save failed');});},
+ async accLogout(){if(!F)return;await cloudPut(false);await F.U.signOut(F.auth);user=null;setAdmin(false);strip();closeModal();lastHTML={};renderTab();toast('Signed out');}
 });
-if(location.protocol==='https:')load().catch(()=>{});
+
+// Tippen auf Krone/Name oeffnet das Konto-Menue (statt des alten Namens-Fensters)
+$('#menu').addEventListener('click',e=>{if(!e.target.closest('#top .av,#top .nm'))return;e.stopPropagation();e.preventDefault();ACT.accOpen();},true);
+
+// Start: Gast-Hinweis + Willkommen mit Test-Runde fuer neue Spieler
+strip();
+if(location.protocol==='https:')fbLoad().catch(()=>{});
+setTimeout(async()=>{try{await fbLoad();}catch(e){}
+ if(user||store.get('cr_welcomed')||(S.wins+S.losses+S.draws)>0)return;
+ store.set('cr_welcomed','1');welcome();},1200);
 })();
 
 </script></body></html>
