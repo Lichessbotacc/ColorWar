@@ -3461,7 +3461,7 @@ globalThis.loot=function(type,r,title){
 ACT.seqNext=function(){if(!SEQ)return;const p=SEQ.steps[SEQ.i];show(SEQ.i+1);};
 })();
 // === PATCH: Bot-Vielfalt – 28 Spielstile, Deck-Themen und individuelles Spielverhalten pro Bot ===
-// Einfügen ganz am Ende, direkt VOR dem schließenden </script> (nach dem letzten Patch).
+// Einfügen ganz am Ende, direkt VOR dem schließenden Skript-Ende (nach dem letzten Patch).
 (function(){
 BKEYS.push('dna','dk2'); // Profil + Deck-Stand der Bots werden gespeichert
 const hh=s=>{let h=2166136261;for(const ch of String(s)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return(h>>>0)/4294967296;};
@@ -3593,7 +3593,7 @@ ACT.bot=function(el){
 })();
 
 // === PATCH: Bots kennen das Draw-System, erkennen Vorteil und spielen dann aggressiver ===
-// Einfügen ganz am Ende, direkt VOR </script> (nach dem Bot-Vielfalt-Patch).
+// Einfügen ganz am Ende, direkt VOR Skript-Ende (nach dem Bot-Vielfalt-Patch).
 (function(){
 const P=l=>l.reduce((s,u)=>s+pw(u),0);
 const frac=t=>t.dead?0:t.hp/t.maxhp;
@@ -3779,6 +3779,133 @@ Brain.prototype.think=function(m,me){
  }
  return th0.call(this,m,me);
 };
+})();
+
+// === PATCH: Clan-Seite überarbeitet – eigener Clan immer in der Rangliste, Clanpunkte pro Member sichtbar ===
+(function(){
+const dayN=()=>{const d=new Date(Date.now());return Math.floor((Date.now()-d.getTimezoneOffset()*6e4)/864e5);};
+const botOf=k=>world.bots.find(b=>'b:'+b.name===k);
+const myClan=()=>S.clans.find(c=>c.mem.some(m=>m.k==='me'));
+const W=()=>{const w=S.cw;return w&&w.p&&w.d===dayN()?w:{p:{},d:dayN()};};
+const inf=k=>{if(k==='me')return{name:S.name,av:'👑',tr:S.trophies,on:true,me:1};const b=botOf(k);return b?{name:b.name,av:b.av,tr:b.trophies,on:b.online}:{name:'?',av:'👤',tr:0,on:false};};
+const pts=(c,k)=>{const r=W().p[c.id];return(r&&r.m&&r.m[k])||0;};
+const tot=c=>{const r=W().p[c.id];return r?r.t:0;};
+const trSum=c=>c.mem.reduce((s,m)=>s+inf(m.k).tr,0);
+const ranked=()=>S.clans.slice().sort((a,b)=>tot(b)-tot(a)||trSum(b)-trSum(a));
+const place=c=>tot(c)>0?ranked().filter(x=>tot(x)>0).indexOf(c)+1:0;
+const topOf=c=>c.mem.map(m=>({k:m.k,p:pts(c,m.k)})).sort((a,b)=>b.p-a.p)[0];
+const reward=r=>r>=1&&r<=10?'🎁 '+(globalThis.cwCards?cwCards(r):15*(11-r))+' cards/member':'';
+const fd=s=>globalThis.fdur?fdur(s):Math.round(s)+'s';
+const MAXM=20;
+// Gesamt-Clanpunkte pro Spieler mitzählen (Tagesstände werden regelmäßig gesichert)
+setInterval(()=>{try{const w=S.cw;if(!w||!w.p)return;const A=S.cwAll=S.cwAll||{},sn=S.cwSnap;
+ if(sn&&sn.d!==w.d)S.cwPrev=sn;
+ const prev=sn&&sn.d===w.d?sn.m:{},cur={};
+ for(const id in w.p){const mm=w.p[id].m||{};for(const k in mm){cur[id+'|'+k]=mm[k];const d=mm[k]-(prev[id+'|'+k]||0);if(d>0)A[k]=(A[k]||0)+d;}}
+ S.cwSnap={d:w.d,m:cur};}catch(e){}},2000);
+const css=document.createElement('style');
+css.textContent=`.cwp{font-weight:900;color:#ffd75e;white-space:nowrap}.cwb{height:6px;background:#0006;border-radius:4px;overflow:hidden;margin-top:3px}.cwb i{display:block;height:100%;background:linear-gradient(90deg,#ffd75e,#f2a01c)}.top1{box-shadow:0 0 0 2px #ffd75e inset}.crd{font-size:11px;opacity:.85;text-align:center;margin:2px 0 6px}.mine{outline:2px solid #ffd75e}`;
+document.head.appendChild(css);
+const medal=i=>['🥇','🥈','🥉'][i]||(i+1);
+function clanRow(c,rank,mc){
+ const t=topOf(c),p=tot(c);
+ return`<div class="row ${mc===c?'me':''}" data-act="clanView" data-c="${c.id}"><div class="rk">${p>0?medal(rank-1):'–'}</div><div class="ra">${c.badge}</div><div style="flex:1;min-width:0"><div class="rn">${c.name}${mc===c?' · your clan':''}</div><span class="rs">${c.mem.length}/${MAXM} members${t&&t.p>0?' · ⭐ '+inf(t.k).name+' '+t.p+' P':''}${p>0&&rank<=10?'<br>'+reward(rank):''}</span></div><div class="rt cwp">${p} P</div></div>`;
+}
+function boxHTML(){
+ const mc=myClan(),now=new Date(Date.now()),end=new Date(now);end.setHours(24,0,0,0);
+ const all=ranked(),ps=all.filter(c=>tot(c)>0),shown=ps.slice(0,10);
+ let h=`<div class="sect">⚔️ Clan Wars <span class="chip">ends in ${fd((end-now)/1000)}</span></div><div class="stat" style="margin:0 0 6px;text-align:left">Win = 3 points, draw = 1 point for your clan (no challenges). Top 10 clans win cards. Tap a clan to see who collected the most.</div>`;
+ if(mc){const r=place(mc),t=topOf(mc),mine=pts(mc,'me');
+  h+=`<div class="arena" style="padding:12px;background:linear-gradient(#a8780f,#5e3f05);margin-bottom:8px"><div style="font-size:30px">${mc.badge}</div><div class="an" style="font-size:20px">${mc.name}</div><div class="tr" style="font-size:24px">${tot(mc)} P · ${r?'Place '+r:'no points yet'}</div><div class="sub">You: ${mine} P${t&&t.p>0?' · Top collector: '+inf(t.k).name+' ('+t.p+' P)':''}${r?'<br>'+reward(r)||'':''}${r>10?'<br>Not in the top 10 – only '+(tot(ps[9])-tot(mc)+1)+' points to go':''}</div></div>`;}
+ else h+=`<div class="stat" style="margin:0 0 6px">Join or create a clan to take part.</div>`;
+ h+=`<div class="sect" style="margin-top:6px">🏆 Clan ranking</div>`;
+ h+=shown.map((c,i)=>clanRow(c,i+1,mc)).join('')||'<div class="stat">No points yet today.</div>';
+ if(mc&&!shown.includes(mc))h+=`<div class="crd">· · ·</div>`+clanRow(mc,place(mc)||0,mc);
+ const P=S.cwPrev;
+ if(P){const mm={};for(const key in P.m){const[id,k]=key.split('|');mm[id]=mm[id]||[];mm[id].push([k,P.m[key]]);}
+  const rows=Object.entries(mm).map(([id,a])=>({c:S.clans.find(x=>x.id==id),t:a.reduce((s,x)=>s+x[1],0),top:a.sort((x,y)=>y[1]-x[1])[0]})).filter(r=>r.c&&r.t>0).sort((a,b)=>b.t-a.t).slice(0,3);
+  if(rows.length)h+=`<div class="crd" style="margin-top:8px">Yesterday: ${rows.map((r,i)=>medal(i)+' '+r.c.name+' ('+r.t+' P, ⭐ '+inf(r.top[0]).name+' '+r.top[1]+')').join(' · ')}</div>`;}
+ // Meine Members mit Punkten
+ if(mc){const A=S.cwAll||{},max=Math.max(1,...mc.mem.map(m=>pts(mc,m.k))),mems=mc.mem.slice().sort((a,b)=>pts(mc,b.k)-pts(mc,a.k)||inf(b.k).tr-inf(a.k).tr);
+  h+=`<div class="sect">⭐ Clan points today – your members</div>`+mems.map((m,i)=>{const f=inf(m.k),p=pts(mc,m.k);
+   return`<div class="row ${f.me?'me':''} ${i===0&&p>0?'top1':''}" style="cursor:default"><div class="rk">${p>0?medal(i):'–'}</div><div class="ra">${f.av}</div><div style="flex:1;min-width:0"><div class="rn">${m.k===mc.lead?'👑 ':''}${f.name}</div><div class="cwb"><i style="width:${p/max*100}%"></i></div><span class="rs">All-time ${A[m.k]||0} P · 🏆 ${f.tr}</span></div><div class="rt cwp">${p} P</div></div>`;}).join('');}
+ return h;
+}
+const rt=renderTab;
+renderTab=function(){rt();if(tab!=='clan')return;const c=$('#content');if(!c)return;
+ const o=c.querySelector('#cwBox');if(o)o.style.display='none'; // alte Clan-Wars-Box ausblenden
+ let b=c.querySelector('#cwBox2');if(!b){b=document.createElement('div');b.id='cwBox2';c.insertBefore(b,c.firstChild);}
+ const h=boxHTML();if(b.dataset.m!==h){b.dataset.m=h;b.innerHTML=h;}};
+// Clan-Ansicht: Members nach Clanpunkten
+ACT.clanView=function(el){
+ const c=S.clans.find(x=>x.id===+el.dataset.c);if(!c)return;
+ const mc=myClan(),A=S.cwAll||{},p=tot(c),r=place(c),max=Math.max(1,...c.mem.map(m=>pts(c,m.k))),t=topOf(c);
+ const mems=c.mem.slice().sort((a,b)=>pts(c,b.k)-pts(c,a.k)||inf(b.k).tr-inf(a.k).tr);
+ const can=!mc&&c.mem.length<MAXM&&c.req<=S.trophies&&!c.ban.includes('me');
+ showModal(`<h2>${c.badge} ${c.name}</h2><div style="text-align:center;font-size:13px;margin-bottom:6px">${c.mem.length}/${MAXM} members · 🏆 ${trSum(c)} · from ${c.req} 🏆</div>
+ <div class="arena" style="padding:10px;background:linear-gradient(#5a48c8,#2a1f70);margin-bottom:8px"><div class="tr" style="font-size:24px">${p} P</div><div class="sub">${r?'Clan Wars place '+r+(reward(r)?' · '+reward(r):''):'no clan points today'}${t&&t.p>0?'<br>⭐ Top collector: <b>'+inf(t.k).name+'</b> ('+t.p+' P)':''}</div></div>
+ <div style="max-height:42vh;overflow:auto">${mems.map((m,i)=>{const f=inf(m.k),q=pts(c,m.k);return`<div class="row ${f.me?'me':''} ${i===0&&q>0?'top1':''}" style="cursor:default"><div class="rk">${q>0?medal(i):'–'}</div><div class="ra">${f.av}</div><div style="flex:1;min-width:0"><div class="rn">${m.k===c.lead?'👑 ':''}${f.name}</div><div class="cwb"><i style="width:${q/max*100}%"></i></div><span class="rs">${f.on?'<span class="dot"></span>online':'<span class="dot off"></span>offline'} · All-time ${A[m.k]||0} P · 🏆 ${f.tr}</span></div><div class="rt cwp">${q} P</div></div>`;}).join('')}</div>
+ ${mc?'':can?`<button class="btn green" style="width:100%;margin-top:8px" data-act="clanJoin" data-c="${c.id}">Join</button>`:`<div class="stat">${c.ban.includes('me')?'You were kicked from here.':c.mem.length>=MAXM?'Clan is full.':'You need at least '+c.req+' 🏆.'}</div>`}<button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);
+};
+const ra=ACT.resetAll;ACT.resetAll=function(...a){S.cwAll=null;S.cwSnap=null;S.cwPrev=null;ra.apply(this,a);};
+})();
+
+// === PATCH: Clan-Seite mit getrennten Ranglisten (Trophäen / Clanpunkte), auch in jeder Clan-Ansicht ===
+(function(){
+const dayN=()=>{const d=new Date(Date.now());return Math.floor((Date.now()-d.getTimezoneOffset()*6e4)/864e5);};
+const botOf=k=>world.bots.find(b=>'b:'+b.name===k);
+const myClan=()=>S.clans.find(c=>c.mem.some(m=>m.k==='me'));
+const W=()=>{const w=S.cw;return w&&w.p&&w.d===dayN()?w:{p:{},d:dayN()};};
+const inf=k=>{if(k==='me')return{name:S.name,av:'👑',tr:S.trophies,on:true,me:1};const b=botOf(k);return b?{name:b.name,av:b.av,tr:b.trophies,on:b.online}:{name:'?',av:'👤',tr:0,on:false};};
+const pts=(c,k)=>{const r=W().p[c.id];return(r&&r.m&&r.m[k])||0;};
+const cp=c=>{const r=W().p[c.id];return r?r.t:0;};
+const ct=c=>c.mem.reduce((s,m)=>s+inf(m.k).tr,0);
+const MAXM=20,medal=i=>['🥇','🥈','🥉'][i]||(i+1);
+const fd=s=>globalThis.fdur?fdur(s):Math.round(s)+'s';
+const byP=()=>S.clans.slice().sort((a,b)=>cp(b)-cp(a)||ct(b)-ct(a));
+const byT=()=>S.clans.slice().sort((a,b)=>ct(b)-ct(a)||cp(b)-cp(a));
+const rew=r=>r>=1&&r<=10?'🎁 '+(globalThis.cwCards?cwCards(r):15*(11-r))+' cards/member':'';
+function clanRows(list,mc,mode){
+ const key=mode==='t'?ct:cp,shown=list.slice(0,10);let h='';
+ const row=(c,i)=>{const v=key(c),pl=list.indexOf(c)+1,t=c.mem.map(m=>({k:m.k,p:mode==='t'?inf(m.k).tr:pts(c,m.k)})).sort((a,b)=>b.p-a.p)[0];
+  return`<div class="row ${mc===c?'me':''}" data-act="clanView" data-c="${c.id}"><div class="rk">${(mode==='t'||v>0)?medal(pl-1):'–'}</div><div class="ra">${c.badge}</div><div style="flex:1;min-width:0"><div class="rn">${c.name}${mc===c?' · your clan':''}</div><span class="rs">${c.mem.length}/${MAXM} members${t&&t.p>0?' · '+(mode==='t'?'🏆 best ':'⭐ best ')+inf(t.k).name+' '+t.p:''}${mode==='p'&&v>0&&pl<=10?'<br>'+rew(pl):''}</span></div><div class="rt ${mode==='p'?'cwp':''}">${mode==='t'?'🏆 '+v:v+' P'}</div></div>`;};
+ h+=shown.map(row).join('')||'<div class="stat">No clans yet.</div>';
+ if(mc&&!shown.includes(mc))h+=`<div class="crd">· · ·</div>`+row(mc);
+ return h;
+}
+function memRows(c,mode,link){
+ const val=m=>mode==='t'?inf(m.k).tr:pts(c,m.k),A=S.cwAll||{},max=Math.max(1,...c.mem.map(val));
+ return c.mem.slice().sort((a,b)=>val(b)-val(a)||inf(b.k).tr-inf(a.k).tr).map((m,i)=>{const f=inf(m.k),v=val(m);
+  return`<div class="row ${f.me?'me':''} ${i===0&&v>0?'top1':''}" style="cursor:default"><div class="rk">${v>0?medal(i):'–'}</div><div class="ra">${f.av}</div><div style="flex:1;min-width:0"><div class="rn">${m.k===c.lead?'👑 ':''}${f.name}</div><div class="cwb"><i style="width:${v/max*100}%"></i></div><span class="rs">${f.on?'<span class="dot"></span>online':'<span class="dot off"></span>offline'}${mode==='p'?' · All-time '+(A[m.k]||0)+' P':' · '+(pts(c,m.k))+' P today'}</span></div><div class="rt ${mode==='p'?'cwp':''}">${mode==='t'?'🏆 '+v:v+' P'}</div></div>`;}).join('');
+}
+const sel=()=>S.cs==='t'?'t':'p';
+const tog=()=>`<div style="display:flex;gap:8px;margin:8px 0"><button class="btn ${sel()==='p'?'green':'blue'}" style="flex:1" data-act="clanSel" data-m="p">⭐ Clan points</button><button class="btn ${sel()==='t'?'green':'blue'}" style="flex:1" data-act="clanSel" data-m="t">🏆 Trophies</button></div>`;
+function html(){
+ const mc=myClan(),now=new Date(Date.now()),end=new Date(now);end.setHours(24,0,0,0);const P=byP(),T=byT(),m=sel();
+ let h=`<div class="sect">⚔️ Clan Wars <span class="chip">ends in ${fd((end-now)/1000)}</span></div><div class="stat" style="margin:0 0 6px;text-align:left">Win = 3 points, draw = 1 point for your clan (no challenges). Top 10 clans win cards. Tap a clan to see its members.</div>`;
+ if(mc){const rp=P.indexOf(mc)+1,rt=T.indexOf(mc)+1;
+  h+=`<div class="arena" style="padding:12px;background:linear-gradient(#a8780f,#5e3f05);margin-bottom:8px"><div style="font-size:30px">${mc.badge}</div><div class="an" style="font-size:20px">${mc.name}</div><div class="sub" style="font-size:14px">⭐ ${cp(mc)} P · place ${cp(mc)>0?rp:'–'} &nbsp;|&nbsp; 🏆 ${ct(mc)} · place ${rt}<br>You: ${pts(mc,'me')} P today</div></div>`;}
+ else h+=`<div class="stat" style="margin:0 0 6px">Join or create a clan to take part.</div>`;
+ h+=tog()+`<div class="sect">${m==='p'?'⭐ Clan points ranking':'🏆 Trophy ranking'}</div>`+clanRows(m==='p'?P:T,mc,m);
+ if(mc)h+=`<div class="sect">${m==='p'?'⭐ '+mc.name+': clan points today':'🏆 '+mc.name+': trophies'}</div>`+memRows(mc,m);
+ return h;
+}
+const rt0=renderTab;
+renderTab=function(){rt0();if(tab!=='clan')return;const c=$('#content');if(!c)return;
+ for(const id of['#cwBox','#cwBox2']){const o=c.querySelector(id);if(o)o.style.display='none';}
+ let b=c.querySelector('#cwBox3');if(!b){b=document.createElement('div');b.id='cwBox3';c.insertBefore(b,c.firstChild);}
+ const h=html();if(b.dataset.m!==h){b.dataset.m=h;b.innerHTML=h;}};
+ACT.clanView=function(el){
+ const c=S.clans.find(x=>x.id===+el.dataset.c);if(!c)return;const mc=myClan();S.cvId=c.id;const m=sel();
+ const can=!mc&&c.mem.length<MAXM&&c.req<=S.trophies&&!c.ban.includes('me'),rp=byP().indexOf(c)+1,rt=byT().indexOf(c)+1;
+ showModal(`<h2>${c.badge} ${c.name}</h2><div style="text-align:center;font-size:13px;margin-bottom:6px">${c.mem.length}/${MAXM} members · from ${c.req} 🏆</div>
+ <div class="arena" style="padding:10px;background:linear-gradient(#5a48c8,#2a1f70);margin-bottom:4px"><div class="sub" style="font-size:14px">⭐ ${cp(c)} P · place ${cp(c)>0?rp:'–'}${cp(c)>0&&rew(rp)?' · '+rew(rp):''}<br>🏆 ${ct(c)} · place ${rt}</div></div>${tog()}
+ <div style="max-height:46vh;overflow:auto"><div class="sect" style="margin-top:0">${m==='p'?'⭐ Clan points today':'🏆 Trophies'}</div>${memRows(c,m)}</div>
+ ${mc?'':can?`<button class="btn green" style="width:100%;margin-top:8px" data-act="clanJoin" data-c="${c.id}">Join</button>`:`<div class="stat">${c.ban.includes('me')?'You were kicked from here.':c.mem.length>=MAXM?'Clan is full.':'You need at least '+c.req+' 🏆.'}</div>`}<button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);
+};
+ACT.clanSel=function(el){S.cs=el.dataset.m;save();
+ if(!$('#modal').classList.contains('hidden')&&S.cvId!=null){ACT.clanView({dataset:{c:S.cvId}});}
+ lastHTML.tab='';renderTab();};
 })();
 
 </script></body></html>
