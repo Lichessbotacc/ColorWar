@@ -295,20 +295,9 @@ const need=(id,l)=>NEED[CARDS[id].rar][l-1],goldNeed=(id,l)=>GOLDR[CARDS[id].rar
 function canUp(a,id){const d=a.cards[id];return d.own&&d.lvl<RAR[CARDS[id].rar].max&&d.copies>=need(id,d.lvl)&&a.gold>=goldNeed(id,d.lvl);}
 function addXp(a,x){a.xp+=x;let up=0;while(a.lvl<13&&a.xp>=XPT[a.lvl-1]){a.xp-=XPT[a.lvl-1];a.lvl++;up++;}return up;}
 function upgrade(a,id){if(!canUp(a,id))return false;const d=a.cards[id];a.gold-=goldNeed(id,d.lvl);d.copies-=need(id,d.lvl);d.lvl++;addXp(a,d.lvl*({c:3,r:5,e:10,l:20})[CARDS[id].rar]);return true;}
-function matchReward(a,res,crowns){ // res: 1 Sieg, 0 Draw, -1 Niederlage
- const gold=res>0?25+10*crowns:res<0?5+3*crowns:10,xp=res>0?4+crowns:1;let chest=null;
- if(res>0){const f=a.chests.findIndex(c=>!c);if(f>=0){const r=Math.random();chest={type:r<.01?'super':r<.07?'magic':r<.12?'giant':r<.24?'gold':r<.47?'silver':'wood'};a.chests[f]=chest;}}
- a.gold+=gold;const up=addXp(a,xp);a.best=Math.max(a.best||0,a.trophies);return{gold,xp,chest,up};
-}
-function openChest(a,type){
- const C=CHESTS[type],ar=arenaFor(a.best).i,pool=PLAY_CARDS.filter(c=>c.ar<=ar),out={},W_={c:100,r:35,e:9,l:2.5};
- for(let i=0;i<C.k;i++){let p=pool.filter(c=>!out[c.id]);if(type==='magic'&&i===0)p=p.filter(c=>c.rar==='e'||c.rar==='l').length?p.filter(c=>c.rar==='e'||c.rar==='l'):p;
-  const cnt={};p.forEach(c=>cnt[c.rar]=(cnt[c.rar]||0)+1);const w=p.map(c=>W_[c.rar]/cnt[c.rar]*(a.cards[c.id].own?1:2.5));
-  let r=Math.random()*w.reduce((x,y)=>x+y,0),k=0;while(k<p.length-1&&r>w[k]){r-=w[k];k++;}
-  const c=p[k],base={c:[3,7],r:[1,3],e:[1,1],l:[1,1]}[c.rar];out[c.id]=Math.max(1,Math.round((base[0]+Math.random()*(base[1]-base[0]))*(c.rar==='l'?1:C.m)));}
- const gold=Math.round(C.g[0]+Math.random()*(C.g[1]-C.g[0]));a.gold+=gold;
- const cards=Object.entries(out).map(([id,n])=>{const d=a.cards[id],isNew=!d.own;d.own=true;d.copies+=isNew?n-1:n;return{id,n,isNew};});return{gold,cards};
-}
+// matchReward/openChest: echte Versionen stehen im Chests-Patch weiter unten (werden dort ersetzt)
+function matchReward(a,res,crowns){return{gold:0,xp:0,chest:null,up:0};}
+function openChest(a,type){return{gold:0,cards:[]};}
 
 function mkT(team,type,x,y,lv){const k=type==='k',s=Math.pow(1.08,lv-1),hp=(k?2400:1500)*s;return{kind:'tower',team,type,x,y,lv,rad:k?28:22,hp,maxhp:hp,dmg:65*s,atk:k?1:.8,range:k?135:145,cd:.5,stun:0,active:!k,dead:false,flash:0,tgt:null};}
 const pw=u=>u.hp/10+(u.c.dps||0)*1.2;
@@ -436,7 +425,7 @@ class Match{
  }
  hurt(e,d){
   if(e.hp<=0||e.dead||d<=0)return;e.flash=.15;
-  if(e.sh>0){e.sh=Math.max(0,e.sh-d);return;}
+  if(e.sh>0){const o=d-e.sh;e.sh=Math.max(0,e.sh-d);if(o<=0)return;d=o;}
   e.hp-=d;
   if(d>=45||e.kind==='tower')this.fx.push({t:'num',x:e.x+rnd(-6,6),y:e.y-e.rad-6,v:Math.round(d),age:0,dur:.8,team:e.team,tw:e.kind==='tower'});
   if(e.kind==='tower'&&e.type==='k')e.active=true;
@@ -445,7 +434,7 @@ class Match{
  kill(e){
   e.hp=0;if(e.c)this.sv('die:'+e.c.id);
   if(e.kind==='tower'){e.dead=true;this.fx.push({t:'boom',x:e.x,y:e.y,age:0,dur:1,r:e.rad*2.4});this.ev.push('tower');
-   if(e.type==='k'){this.crowns[1-e.team]=3;this.finish(1-e.team);}else{this.crowns[1-e.team]++;this.tw[e.team][2].active=true;}return;}
+   if(e.type==='k'){this.crowns[1-e.team]=3;(this.kd=this.kd||[]).push(e.team);}else{this.crowns[1-e.team]++;this.tw[e.team][2].active=true;}return;}
   if(e.gone)return;e.gone=true;const c=e.c;this.fx.push({t:'poof',x:e.x,y:e.y,age:0,dur:.45,r:e.rad+4});
   if(c.death){this.fx.push({t:'boom',x:e.x,y:e.y,age:0,dur:.6,r:c.death[1]});this.area(e.team,e.x,e.y,c.death[1],c.death[0]*e.s,{air:true});}
   if(c.spawnDeath)this.spawn(e.team,CARDS[c.spawnDeath[0]],e.x,e.y,e.lv,c.spawnDeath[1],.5);
@@ -505,6 +494,7 @@ class Match{
   for(const f of this.fx){f.age+=dt;if(f.t==='spell'&&f.age>=f.delay){if(!f.done){f.done=true;this.resolveSpell(f);}if(f.c.kind&&f.age<f.delay+f.dur)this.tickSpell(f,dt);}}
   this.fx=this.fx.filter(f=>f.age<(f.dur||.6)+(f.delay||0));
   this.units=this.units.filter(u=>u.hp>0);
+  if(this.kd){const k=this.kd;this.kd=null;return this.finish(k.length>1?-1:1-k[0]);}
   if(this.emote){this.emote.t-=dt;if(this.emote.t<=0)this.emote=null;}
   if(!this.over){const[a,b]=this.crowns;
    if(this.t>=180&&!this.ot){if(a!==b)return this.finish(a>b?0:1);this.ot=true;}
@@ -769,18 +759,18 @@ function repair(a,base){
 const parseSave=raw=>{try{const r=JSON.parse(raw);return r&&typeof r==='object'&&r.cards&&typeof r.trophies==='number'?r:null;}catch(e){return null;}};
 function load(){
  for(const k of[SAVE_KEY,...OLD_KEYS]){const raw=store.get(k);if(!raw)continue;const r=parseSave(raw);
-  if(r){const s=repair(r,defSave());s.name=String(s.name||'Du').replace(/[<>&"]/g,'');return s;}
+  if(r){const s=repair(r,defSave());s.name=String(s.name||'You').replace(/[<>&"]/g,'');return s;}
   store.set(k+'_defekt',raw);} // Unlesbares nie einfach überschreiben
  return defSave();
 }
 let S=load();
-function botsInit(){delete S.custom;const bs=mkBots(S.botN);if(S.bots)S.bots.slice(0,bs.length).forEach((o,i)=>{repair(o,bs[i]);});return bs;}
+function botsInit(){const bs=mkBots(S.botN);if(S.bots)S.bots.slice(0,bs.length).forEach((o,i)=>{repair(o,bs[i]);});return bs;}
 const world=new World(botsInit());
 world.bots.forEach((b,i)=>{if(!b.added&&i<BOT_NAMES.length)b.skill=+(.1+((i*.6180339887)%1)*.9).toFixed(2);});S.botN=world.bots.length;
 const BKEYS=['name','av','added','act','skill','aggr','taste','trophies','best','gold','xp','lvl','wins','losses','draws','form','cards','deck','chests'];
 let noSave=false,saveWarned=false;
 function snapshot(){S.bots=world.bots.map(b=>Object.fromEntries(BKEYS.map(k=>[k,b[k]])));return JSON.stringify(S);}
-function save(){if(noSave)return;let ok=store.set(SAVE_KEY,snapshot());for(let t=0;t<5&&!ok&&S.stu&&S.stu.mem&&S.stu.mem.length>600;t++){let k=Math.floor(S.stu.mem.length*.15);S.stu.mem=S.stu.mem.filter(r=>r.l||k--<=0);ok=store.set(SAVE_KEY,snapshot());}if(!ok&&!saveWarned){saveWarned=true;setTimeout(()=>toast('⚠️ Cannot save'),300);}}
+function save(){if(noSave)return;let ok=store.set(SAVE_KEY,snapshot());for(let t=0;t<5&&!ok&&S.stu&&S.stu.mem&&S.stu.mem.length>600;t++){let k=Math.floor(S.stu.mem.length*.15);S.stu.mem=S.stu.mem.filter(r=>r.l||k--<=0);ok=store.set(SAVE_KEY,snapshot());}if(!ok&&!saveWarned){saveWarned=true;setTimeout(()=>toast('⚠️ Cannot save'),300);setTimeout(()=>{saveWarned=false;},60000);}}
 function replaceSave(raw){store.set(BACKUP_KEY,snapshot());if(!store.set(SAVE_KEY,raw)){toast('⚠️ Cannot save');return;}noSave=true;location.reload();}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});setTimeout(save,0);
 setInterval(save,5000);addEventListener('pagehide',save);
@@ -1314,7 +1304,7 @@ function showResult(m){
  $('#result').innerHTML=`<div class="mbox"><h1 class="${w===0?'win':w===1?'lose':'draw'}">${w===0?'VICTORY!':w===1?'DEFEAT':'DRAW'}</h1>
  <div style="font-size:34px;margin:6px 0" class="crowns"><span style="color:#8cf">${crownsHTML(cr[1]).replace(/class="on"/g,'class="on"')}</span> &nbsp;:&nbsp; <span style="color:#f99">${crownsHTML(cr[0])}</span></div>
  <div style="font-size:13px;opacity:.9">${S.name} ${cr[0]} : ${cr[1]} ${opp.name}</div>
- <table style="margin:12px 0"><tr><td>Trophies</td><td>${r.da>=0?'+':''}${r.da} 🏆</td></tr><tr><td>Gold</td><td>+${gold} 🪙</td></tr><tr><td>Experience</td><td>+${xp} XP</td></tr>${chest?`<tr><td>Chest</td><td>${CHESTS[chest.type].i} ${CHESTS[chest.type].n}</td></tr>`:''}</table>
+ <table style="margin:12px 0"><tr><td>Trophies</td><td>${r.da>=0?'+':''}${r.da} 🏆</td></tr><tr><td>Gold</td><td>+${gold} 🪙</td></tr><tr><td>Experience</td><td>+${xp} XP</td></tr>${chest?`<tr><td>Chest</td><td>${CHESTS[chest.type].i} ${CHESTS[chest.type].n}</td></tr>`:''}${rw.full?'<tr><td>Chest</td><td>Slots full – chest lost!</td></tr>':''}</table>
  <button class="btn green big" style="width:100%;font-size:20px" data-act="resClose">Continue</button></div>`;
  $('#result').classList.remove('hidden');
 }
@@ -2622,19 +2612,6 @@ const PLAN={
  super:[['c',50,80,1],['c',45,70,1],['c',40,60,1],['r',20,30,1],['r',16,26,1],['r',14,22,1],['e',4,7,1],['e',3,5,1],['e',2,4,1],['l',1,1,.6]],
  magic:[['r',6,12,1],['r',5,9,1],['r',4,8,1],['c',15,25,1],['c',12,20,1],['e',1,2,.8],['e',1,1,.35],['l',1,1,.12]]
 };
-openChest=function(a,type){
- const C=CHESTS[type]||CHESTS.wood,ar=arenaFor(a.best||0).i,pool=PLAY_CARDS.filter(c=>c.ar<=ar),out={},mC=1+ar*.4,mE=1+ar*.1,sg=1+ar*.3;
- for(const [rar,lo,hi,p] of (PLAN[type]||PLAN.wood)){
-  if(Math.random()>p)continue;
-  const cand=pool.filter(c=>c.rar===rar&&!out[c.id]);if(!cand.length)continue;
-  const w=cand.map(c=>a.cards[c.id].own?1:2);let r=Math.random()*w.reduce((x,y)=>x+y,0),k=0;
-  while(k<cand.length-1&&r>w[k]){r-=w[k];k++;}
-  out[cand[k].id]=Math.max(1,Math.round((lo+Math.random()*(hi-lo))*(rar==='c'||rar==='r'?mC:rar==='e'?mE:1)));
- }
- const gold=Math.round((C.g[0]+Math.random()*(C.g[1]-C.g[0]))*sg);a.gold+=gold;
- const cards=Object.entries(out).map(([id,n])=>{const d=a.cards[id],isNew=!d.own;d.own=true;d.copies+=isNew?n-1:n;return{id,n,isNew};});
- return{gold,cards};
-};
 const D4=4*3600e3;
 const fre=()=>S.free||(S.free={at:0});
 const crw=()=>{const c=S.crown||(S.crown={n:0,day:'',got:false});const d=new Date().toDateString();if(c.day!==d){c.day=d;c.n=0;c.got=false;}return c;};
@@ -2648,7 +2625,6 @@ globalThis.specialChests=function(){
   :`<div class="chest"><div class="ci">👑</div><div>Crown Chest</div><div>${c.n}/10 ♛</div></div>`;
  return`<div class="chests" style="grid-template-columns:1fr 1fr">${fh}${ch}</div>`;
 };
-function loot_old(type,r){const C=CHESTS[type];showModal(`<h2>${C.i} ${C.n}</h2><div style="text-align:center;font-size:22px;font-weight:900;margin:8px">🪙 +${r.gold}${r.gems?' &nbsp; 💎 +'+r.gems:''}</div><div class="slotrow">${r.cards.map(k=>`<div style="text-align:center">${cardHTML(k.id,0)}<div style="font-weight:900">×${k.n}${k.isNew?'<br><span style="color:#ffd75e">NEW!</span>':''}</div></div>`).join('')}</div><button class="btn green" style="width:100%" data-act="close">Great!</button>`);sfx(660,.2,'triangle',.06,500);}
 
 // ---------- 2. Bot-Stimmung (Führung / Rückstand / schwache Türme) je nach Play style ----------
 const AH={turtle:1.5,schwer:1.1,beat:1.1,control:1.3,siege:1.3,punish:1.2,allround:1,air:1,swarm:.9,zange:.8,billig:.8,spam:.5,rush:.55,chaos:1};
@@ -2952,7 +2928,7 @@ function stuTab(){
 // (Student-Tab entfernt)
 
 Object.assign(ACT,{
- freeChest(){const f=fre();if(Date.now()<f.at){const c=Math.max(1,Math.ceil((f.at-Date.now())/9e5));if((S.gems|0)<c)return toast('Not ready yet · Instant: '+c+' 💎 needed');S.gems-=c;}f.at=Date.now()+D4;const r=openChest(S,'free');save();renderTab();loot('free',r);},
+ freeChest(){const f=fre();if(f.at>Date.now()+D4)f.at=Date.now()+D4;if(Date.now()<f.at)return toast('Free chest ready in '+fdur((f.at-Date.now())/1000));f.at=Date.now()+D4;const r=openChest(S,'free');save();renderTab();loot('free',r);},
  crownChest(){const c=crw();if(c.got||c.n<10)return;c.got=true;const r=openChest(S,'crown');save();renderTab();loot('crown',r);},
  stuCreate(){
   if(S.stu&&stuBot())return toast('You already have a student');S.stu=null;
@@ -3047,10 +3023,10 @@ globalThis.specialChests=function(){
  return`<div class="chests" style="grid-template-columns:1fr 1fr">${fh}${ch}</div><div class="cyc">Next chests: ${nx}</div>`;
 };
 matchReward=function(a,res,crowns){
- const gold=res>0?25+10*crowns:res<0?5+3*crowns:10,xp=res>0?4+crowns:1;let chest=null;
- if(res>0){const type=Math.random()<.004?'super':CYCLE[(a.cp|0)%CYCLE.length];a.cp=(a.cp|0)+1;
-  const f=a.chests.findIndex(c=>!c);if(f>=0){chest={type};a.chests[f]=chest;}}
- a.gold+=gold;const up=addXp(a,xp);a.best=Math.max(a.best||0,a.trophies);return{gold,xp,chest,up};
+ const gold=res>0?25+10*crowns:res<0?5+3*crowns:10,xp=res>0?4+crowns:1;let chest=null,full=false;
+ if(res>0){const f=a.chests.findIndex(c=>!c);
+  if(f>=0){const sup=Math.random()<.004,type=sup?'super':CYCLE[(a.cp|0)%CYCLE.length];if(!sup)a.cp=(a.cp|0)+1;chest={type};a.chests[f]=chest;}else full=true;}
+ a.gold+=gold;const up=addXp(a,xp);a.best=Math.max(a.best||0,a.trophies);return{gold,xp,chest,up,full};
 };
 openChest=function(a,type){
  const C=CHESTS[type]||CHESTS.wood,ar=arenaFor(a.best||0).i,pool=PLAY_CARDS.filter(c=>c.ar<=ar),out={},mC=1+ar*.4,mE=1+ar*.1,sg=1+ar*.3;
@@ -3065,8 +3041,6 @@ openChest=function(a,type){
  const cards=Object.entries(out).map(([id,n])=>{const d=a.cards[id],isNew=!d.own;d.own=true;d.copies+=isNew?n-1:n;return{id,n,isNew};});
  return{gold,cards};
 };
-function loot_old(type,r){const C=CHESTS[type];
- showModal(`<h2 style="color:${COL[type]}">${C.n}</h2><div style="text-align:center">${chestSVG(type,86)}</div><div style="text-align:center;font-size:22px;font-weight:900;margin:8px">🪙 +${r.gold}${r.gems?' &nbsp; 💎 +'+r.gems:''}</div><div class="slotrow">${r.cards.map(k=>`<div style="text-align:center">${cardHTML(k.id,0)}<div style="font-weight:900">×${k.n}${k.isNew?'<br><span style="color:#ffd75e">NEW!</span>':''}</div></div>`).join('')}</div><button class="btn green" style="width:100%" data-act="close">Great!</button>`);sfx(660,.2,'triangle',.06,500);}
 function skipCost(ch){const C=CHESTS[ch.type],rem=ch.at?Math.max(0,(ch.at-Date.now())/1000):C.t;return Math.max(1,Math.ceil(rem/900));}
 function openSlot(i){const ch=S.chests[i];if(!ch)return;S.chests[i]=null;const r=openChest(S,ch.type);save();closeModal();renderTab();loot(ch.type,r);}
 function infoModal(i){
@@ -3081,7 +3055,7 @@ Object.assign(ACT,{
  chest(el){const i=+el.dataset.i,ch=S.chests[i];if(!ch)return;if(ch.ready||(ch.at&&Date.now()>=ch.at))return openSlot(i);infoModal(i);},
  chestStart(el){const i=+el.dataset.i,ch=S.chests[i];if(!ch||ch.at)return;if(S.chests.some(c=>c&&c.at&&Date.now()<c.at))return toast('A chest is already being opened');ch.at=Date.now()+CHESTS[ch.type].t*1000;save();closeModal();renderTab();},
  chestSkip(el){const i=+el.dataset.i,ch=S.chests[i];if(!ch)return;const c=skipCost(ch);if((S.gems|0)<c)return toast('Not enough gems 💎');S.gems-=c;openSlot(i);},
- freeChest(){const f=fre();if(Date.now()<f.at){const c=Math.max(1,Math.ceil((f.at-Date.now())/9e5));if((S.gems|0)<c)return toast('Not ready yet · Instant: '+c+' 💎 needed');S.gems-=c;}f.at=Date.now()+D4;const r=openChest(S,'free');save();renderTab();loot('free',r);},
+ freeChest(){const f=fre();if(f.at>Date.now()+D4)f.at=Date.now()+D4;if(Date.now()<f.at)return toast('Free chest ready in '+fdur((f.at-Date.now())/1000));f.at=Date.now()+D4;const r=openChest(S,'free');save();renderTab();loot('free',r);},
  crownChest(){const c=crw();if(c.got||c.n<10)return;c.got=true;const r=openChest(S,'crown');save();renderTab();loot('crown',r);}
 });
 })();
