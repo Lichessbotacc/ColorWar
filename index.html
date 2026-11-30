@@ -4734,7 +4734,7 @@ async function loadCloud(){
   if(K&&K.admin){showPanel();return;}
   try{toast(K&&K.user?'🔒 Admin only':'🔒 Log in with your admin account first');}catch(e){}
  }
- function openWhenAdmin(){let n=0;const t=setInterval(()=>{const K=globalThis.KK;if(K&&K.admin){clearInterval(t);showPanel();}else if(++n>24){clearInterval(t);openAdmin();}},500);}
+ function openWhenAdmin(){try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}let n=0;const t=setInterval(()=>{const K=globalThis.KK;if(K&&K.admin){clearInterval(t);showPanel();}else if(++n>24){clearInterval(t);openAdmin();}},500);}
  // Trigger: 7× Ecke oben links oder #admin
  let taps=[];
  document.addEventListener('click',e=>{if(e.clientX<50&&e.clientY<50){const n=Date.now();taps=taps.filter(t=>n-t<3000);taps.push(n);if(taps.length>=7){taps=[];openAdmin();}}},true);
