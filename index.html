@@ -5411,6 +5411,14 @@ lastHTML={};renderTop();renderTab();
   const k=[0,1].map(i=>{const br=m.brains[i];if(!br)return null;const o={};for(const key of Object.keys(br)){if(SKIP_B.has(key))continue;const e=enc(br[key]);if(e!==undefined)o[key]=e;}return o;});
   return JSON.stringify({v:1,f,k,tab});
  };
+ // Jeder Kampf hat seinen eigenen Zufallsgenerator (Stand m.rs wird mitgespeichert) -> gleicher Stand = gleicher Verlauf auf jedem Gerät
+ const st0=Match.prototype.step;
+ Match.prototype.step=function(dt){
+  if(this.rs==null)this.rs=(Math.random()*4294967296)|0;
+  const mr=Math.random,m=this;
+  Math.random=function(){m.rs=(m.rs+0x6D2B79F5)|0;let t=Math.imul(m.rs^(m.rs>>>15),1|m.rs);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};
+  try{return st0.call(this,dt);}finally{Math.random=mr;}
+ };
  globalThis.__restoreMatch=function(m,str){
   const d=JSON.parse(str);if(!d||d.v!==1)return false;
   const objs=d.tab.map(t=>t.a?[]:t.s?new Set():t.mp?new Map():{});
@@ -5543,7 +5551,7 @@ const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": fals
   return;
  }
  // ------------------------------------------------ CLIENT (Viewer)
- let VW=false,lastFull=0,curId=null;const seen=new Set();
+ let VW=false,lastFull=0,lastRs=0,curId=null;const seen=new Set();
  const wu1=World.prototype.update;
  World.prototype.update=function(dt){
   if(!VW)return wu1.call(this,dt);
@@ -5593,6 +5601,10 @@ const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": fals
     b.online=!!p.on;b.trophies=p.tr;b.best=p.b;b.wins=p.w;b.losses=p.l;b.dn=p.dn;b.dd=p.dd;b.lastSeen=p.ls;
     if(b!==popp)b.inMatch=!!p.im||world.matches.some(m=>m.A===b||m.B===b);}
    syncMatches(d.lm||[]);
+   if(wm&&wm.wall&&!wm.over&&Date.now()-lastRs>5000){lastRs=Date.now();
+    const k=mkKey(wm.A.name,wm.B.name,wm.wall);
+    if((d.lm||[]).some(x=>x.k===k)){const sn=await j('/world/ms/'+encodeURIComponent(k));
+     if(sn&&sn.s&&wm&&!wm.over){__restoreMatch(wm,sn.s);const n=Math.min(Math.floor((Date.now()-sn.sv)/50),7000);for(let i=0;i<n&&!wm.over;i++)wm.step(1/20);}}}
    world.recent.splice(0,world.recent.length,...(d.rc||[]));
    S.botN=world.bots.length;
   }catch(e){}
