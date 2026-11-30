@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!--
-SETUP (alles in dieser Datei):
-1) Firebase Konsole > Realtime Database > Regeln: den Block darunter komplett einfuegen > Veroeffentlichen.
-2) Diese Datei hochladen (Hosting).
-3) Auf einem Geraet, das immer an ist: Seite mit ?host=1 oeffnen (z.B. https://deine-seite/?host=1), als Admin einloggen, Tab offen lassen. Bots dort mit den Admin-Knoepfen anlegen.
-Alle anderen oeffnen die normale Seite ohne ?host=1.
+SO LAEUFT ES (nur diese Datei + Firebase, kein Server):
+1) Firebase > Realtime Database > Regeln: unten stehenden Block komplett einfuegen > Veroeffentlichen.
+2) Diese Datei auf GitHub Pages hochladen.
+3) Wer eingeloggt und online ist, rechnet die Bot-Welt fuer alle (Lease), alle anderen sehen dieselbe Welt live.
+   Ist niemand online, wird die Zeit beim naechsten Besuch nachgerechnet.
 
 FIREBASE RULES:
 {
@@ -187,12 +187,33 @@ FIREBASE RULES:
     },
     "world": {
       ".read": true,
-      ".write": "auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)"
+      "lease": {
+        ".write": "auth != null && (!data.exists() || data.child('t').val() < now - 20000 || data.child('uid').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['uid', 't']) && newData.child('uid').val() === auth.uid && newData.child('t').val() === now",
+        "uid": {
+          ".validate": "newData.isString()"
+        },
+        "t": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "pub": {
+        ".write": "auth != null && root.child('world/lease/uid').val() === auth.uid"
+      },
+      "full": {
+        ".write": "auth != null && root.child('world/lease/uid').val() === auth.uid"
+      },
+      "ms": {
+        ".write": "auth != null && root.child('world/lease/uid').val() === auth.uid"
+      }
     },
     "inbox": {
-      ".read": "auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)",
+      ".read": "auth != null",
       "$e": {
-        ".write": "(!data.exists() && newData.exists()) || (auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true))",
+        ".write": "(!data.exists() && newData.exists()) || auth != null",
         ".validate": "newData.hasChildren(['k', 't', 'b', 'id'])",
         "k": {
           ".validate": "newData.isString() && newData.val().length <= 1"
@@ -5488,7 +5509,6 @@ lastHTML={};renderTop();renderTab();
 })();
 
 
-const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": false,\n    \"admins\": {\n      \"$uid\": {\n        \".read\": \"auth != null && auth.uid === $uid\",\n        \".write\": false\n      }\n    },\n    \"config\": {\n      \".read\": true,\n      \".write\": \"auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n      \"reload\": {\n        \".validate\": \"newData.isNumber()\"\n      },\n      \"announce\": {\n        \".validate\": \"newData.hasChildren(['t', 'm'])\",\n        \"t\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"m\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 200\"\n        },\n        \"$other\": {\n          \".validate\": false\n        }\n      }\n    },\n    \"chat\": {\n      \"global\": {\n        \".read\": true,\n        \".indexOn\": [\n          \"t\"\n        ],\n        \"$mid\": {\n          \".write\": \"auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n          \".validate\": \"newData.hasChildren(['uid', 'n', 'm', 't'])\",\n          \"uid\": {\n            \".validate\": \"newData.isString()\"\n          },\n          \"n\": {\n            \".validate\": \"newData.isString() && newData.val().length >= 1 && newData.val().length <= 16\"\n          },\n          \"m\": {\n            \".validate\": \"newData.isString() && newData.val().length >= 1 && newData.val().length <= 120\"\n          },\n          \"t\": {\n            \".validate\": \"newData.isNumber()\"\n          },\n          \"$other\": {\n            \".validate\": false\n          }\n        }\n      }\n    },\n    \"saves\": {\n      \"$uid\": {\n        \".read\": \"auth != null && (auth.uid === $uid || auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n        \".write\": \"auth != null && (auth.uid === $uid || auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n        \".validate\": \"newData.hasChildren(['json', 'updated'])\",\n        \"json\": {\n          \".validate\": \"newData.isString() && newData.val().length < 8000000\"\n        },\n        \"updated\": {\n          \".validate\": \"newData.isNumber() && newData.val() <= now\"\n        },\n        \"$other\": {\n          \".validate\": false\n        }\n      }\n    },\n    \"players\": {\n      \".read\": true,\n      \".indexOn\": [\n        \"trophies\"\n      ],\n      \"$uid\": {\n        \".write\": \"auth != null && auth.uid === $uid\",\n        \".validate\": \"newData.hasChildren(['name', 'trophies', 'seen'])\",\n        \"name\": {\n          \".validate\": \"newData.isString() && newData.val().length >= 1 && newData.val().length <= 16\"\n        },\n        \"trophies\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"wins\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"losses\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"lvl\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"ghost\": {\n          \".validate\": \"newData.isString() && newData.val().length < 3000\"\n        },\n        \"seen\": {\n          \".validate\": \"newData.isNumber() && newData.val() <= now\"\n        },\n        \"$other\": {\n          \".validate\": false\n        }\n      }\n    },\n    \"reports\": {\n      \".read\": \"auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n      \".write\": \"auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n      \"$rid\": {\n        \".write\": \"auth != null && !data.exists() && newData.child('uid').val() === auth.uid\",\n        \".validate\": \"newData.hasChildren(['t', 'uid', 'cat'])\",\n        \"t\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"uid\": {\n          \".validate\": \"newData.isString()\"\n        },\n        \"from\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 16\"\n        },\n        \"target\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 16\"\n        },\n        \"cat\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 30\"\n        },\n        \"txt\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 400\"\n        },\n        \"closed\": {\n          \".validate\": \"newData.isBoolean()\"\n        },\n        \"$other\": {\n          \".validate\": false\n        }\n      }\n    },\n    \"errors\": {\n      \".read\": \"auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n      \".write\": \"auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n      \"$eid\": {\n        \".write\": \"auth != null && !data.exists() && newData.child('uid').val() === auth.uid\",\n        \".validate\": \"newData.hasChildren(['t', 'uid', 'm'])\",\n        \"t\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"uid\": {\n          \".validate\": \"newData.isString()\"\n        },\n        \"m\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 300\"\n        },\n        \"s\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 60\"\n        },\n        \"$other\": {\n          \".validate\": false\n        }\n      }\n    },\n    \"orders\": {\n      \".read\": \"auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n      \"$uid\": {\n        \".read\": \"auth != null && (auth.uid === $uid || auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n        \"$oid\": {\n          \".write\": \"auth != null && ((auth.uid === $uid && !data.exists()) || auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\"\n        }\n      }\n    },\n    \"grants\": {\n      \"$uid\": {\n        \".read\": \"auth != null && (auth.uid === $uid || auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n        \"$gid\": {\n          \".write\": \"auth != null && ((auth.uid === $uid && !newData.exists()) || auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\"\n        }\n      }\n    },\n    \"world\": {\n      \".read\": true,\n      \".write\": \"auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\"\n    },\n    \"inbox\": {\n      \".read\": \"auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)\",\n      \"$e\": {\n        \".write\": \"(!data.exists() && newData.exists()) || (auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true))\",\n        \".validate\": \"newData.hasChildren(['k', 't', 'b', 'id'])\",\n        \"k\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 1\"\n        },\n        \"b\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 40\"\n        },\n        \"id\": {\n          \".validate\": \"newData.isString() && newData.val().length <= 40\"\n        },\n        \"w\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"c0\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"c1\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"ptr\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"t\": {\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"$other\": {\n          \".validate\": false\n        }\n      }\n    }\n  }\n}";
 // === PATCH 24: Server-Welt – ein Host-Prozess simuliert die Bots 24/7, alle Spieler sehen dieselbe Welt ===
 (function(){
  const HOST=/[?&]host=1/.test(location.search);
@@ -5551,32 +5571,13 @@ const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": fals
   }else if(t){lastW=t;}   // längere Pause: die Welt rechnet die verpasste Zeit nach
   return order.length;
  };
- if(HOST){
-  // Spieler weg / Seite zu: kein Ergebnis nach 7 Minuten -> Bot gewinnt (PECH)
-  setInterval(()=>{const now=Date.now();for(const b of world.bots)if(b.claim&&now-b.claim.t>420000)finishClaim(b,1,0,1,b.trophies);},5000);
-  if(/[?&]node=1/.test(location.search))return; // vom Server-Programm gesteuert: veroeffentlicht host.js selbst
-  const bar=document.createElement('div');
-  bar.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#c0392b;color:#fff;font:700 12px sans-serif;padding:4px 8px;display:flex;gap:8px;align-items:center;justify-content:center';
-  const tx=document.createElement('span'),cb=document.createElement('button');cb.textContent='Copy Firebase rules';cb.style.cssText='font:700 11px sans-serif';
-  cb.onclick=()=>{try{navigator.clipboard.writeText(RULES_JSON);cb.textContent='Copied!';}catch(e){prompt('Rules',RULES_JSON);}};
-  bar.append(tx,cb);document.body.appendChild(bar);tx.textContent='HOST: log in as admin (Account) …';
-  let off=false,lastFull=0,lastMs=0,busy=false;
-  const clean=x=>JSON.parse(JSON.stringify(x));
-  setInterval(async()=>{
-   const K=globalThis.KK,f=K&&K.F&&K.user&&K.admin?K.F:null;
-   if(!f){tx.textContent='HOST: log in as admin (Account) – world is not published yet';bar.style.background='#c0392b';return;}
-   if(!off){off=true;f.D.onChildAdded(f.D.ref(f.db,'inbox'),snap=>{const ev=snap.val();f.D.remove(snap.ref).catch(()=>{});try{__applyEvent(ev);}catch(e){}});}
-   if(busy)return;busy=true;
-   try{const now=Date.now(),wantMs=now-lastMs>5000,ex=__worldExport(wantMs);
-    await f.D.set(f.D.ref(f.db,'world/pub'),clean({t:now,bots:ex.pub,lm:ex.lm,rc:ex.rc}));
-    if(wantMs){lastMs=now;await f.D.set(f.D.ref(f.db,'world/ms'),clean(ex.snaps||{}));}
-    if(now-lastFull>60000){const full={};ex.full.forEach((s,i)=>{full[i]=s;});await f.D.set(f.D.ref(f.db,'world/full'),full);lastFull=now;}
-    tx.textContent='HOST online ✓ '+ex.pub.length+' bots · '+new Date().toLocaleTimeString()+' · keep this tab open';bar.style.background='#1e8449';
-   }catch(e){tx.textContent='HOST error: '+(e.code||e.message);bar.style.background='#c0392b';}
-   busy=false;},3000);
-  return;
- }
+ let isLeader=false;
+ // Spieler hat einen Bot gesperrt und meldet 7 Min kein Ergebnis (rausgegangen) -> Bot gewinnt
+ setInterval(()=>{if(!isLeader&&!HOST)return;const now=Date.now();for(const x of world.bots)if(x.claim&&now-x.claim.t>420000)finishClaim(x,1,0,1,x.trophies);},5000);
+ if(HOST)return; // optionaler Node-Host macht das selbst
  // ------------------------------------------------ CLIENT (Viewer)
+ const USE_SERVER=true; // Welt wird von dem Spieler gerechnet, der gerade online ist (Firebase-Lease), alle anderen lesen sie
+ if(!USE_SERVER)return;
  let VW=false,lastFull=0,lastRs=0,curId=null;const seen=new Set();
  const wu1=World.prototype.update;
  World.prototype.update=function(dt){
@@ -5619,8 +5620,9 @@ const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": fals
  }
  async function syncPub(){
   try{
+   if(isLeader)return;
    const d=await j('/world/pub');
-   if(!d||!Array.isArray(d.bots)||!d.bots.length||Date.now()-d.t>90000){VW=false;return;} // Server tot -> lokal weiter
+   if(!d||!Array.isArray(d.bots)||!d.bots.length||Date.now()-d.t>150000){VW=false;return;} // Server tot -> lokal weiter
    if(!VW||Date.now()-lastFull>300000||world.bots.filter(b=>!b.stu).length!==d.bots.length||d.bots.some(p=>!world.bots.some(b=>b.name===p.n)))await syncFull();
    VW=true;
    for(const p of d.bots){const b=world.bots.find(x=>x.name===p.n);if(!b)continue;
@@ -5636,6 +5638,38 @@ const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": fals
   }catch(e){}
  }
  syncPub();setInterval(syncPub,4000);
+ // ---- Wer online ist und eingeloggt, rechnet die Welt (Lease in Firebase, Regeln erlauben nur einen Halter)
+ const f0=()=>{const K=globalThis.KK;return K&&K.F&&K.user&&K.user.uid?K.F:null;};
+ const clean=x=>JSON.parse(JSON.stringify(x));
+ let inboxOff=null,tryAt=0,pubBusy=false,lastMsW=0,lastFullW=0;
+ function demote(){isLeader=false;try{if(inboxOff)inboxOff();}catch(e){}inboxOff=null;}
+ async function promote(f){
+  try{
+   const [fl,pb,ms]=await Promise.all([j('/world/full').catch(()=>null),j('/world/pub').catch(()=>null),j('/world/ms').catch(()=>null)]);
+   if(fl)__loadWorld(Array.isArray(fl)?fl:Object.values(fl),ms||{},(pb&&pb.lm)||[],(pb&&pb.t)||0);
+   isLeader=true;VW=false;lastMsW=0;lastFullW=0;
+   inboxOff=f.D.onChildAdded(f.D.ref(f.db,'inbox'),snap=>{const ev=snap.val();f.D.remove(snap.ref).catch(()=>{});try{__applyEvent(ev);}catch(e){}});
+  }catch(e){console.error(e);}
+ }
+ async function leaderTick(){
+  const f=f0();if(!f)return;const now=Date.now();
+  if(!isLeader&&now-tryAt<10000)return;tryAt=now;
+  try{await f.D.set(f.D.ref(f.db,'world/lease'),{uid:globalThis.KK.user.uid,t:f.D.serverTimestamp()});}
+  catch(e){if(isLeader)demote();return;}
+  if(!isLeader)await promote(f);
+ }
+ async function publishTick(){
+  if(!isLeader||pubBusy)return;const f=f0();if(!f)return;pubBusy=true;
+  try{const now=Date.now(),wantMs=now-lastMsW>5000,ex=__worldExport(wantMs);
+   await f.D.set(f.D.ref(f.db,'world/pub'),clean({t:now,bots:ex.pub,lm:ex.lm,rc:ex.rc}));
+   if(wantMs){lastMsW=now;await f.D.set(f.D.ref(f.db,'world/ms'),clean(ex.snaps||{}));}
+   if(now-lastFullW>60000){const full={};ex.full.forEach((x,i)=>{full[i]=x;});await f.D.set(f.D.ref(f.db,'world/full'),full);lastFullW=now;}
+  }catch(e){demote();}
+  pubBusy=false;
+ }
+ setInterval(leaderTick,5000);setInterval(publishTick,3000);
+ addEventListener('pagehide',()=>{if(isLeader){try{publishTick();}catch(e){}}});
+
  // Eigene Kämpfe gegen Bots melden (Server vergibt den Bot und wertet das Ergebnis)
  const bm2=beginMatch;
  beginMatch=function(opp){const id=Math.random().toString(36).slice(2,10)+Date.now().toString(36);
