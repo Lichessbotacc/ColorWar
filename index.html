@@ -4211,7 +4211,7 @@ const col=(title,key,arr)=>`<div style="min-width:0"><div class="sect" style="fo
 function rankHTML(){
  const all=people(),lb=rk.lb==='human'?all.filter(p=>p.kind!=='bot'):all;
  const on=all.filter(p=>p.online&&(rk.on!=='human'||p.kind!=='bot'));
- return`<div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:92px;text-align:center">🤖 ${world.bots.length} Bots</b><button class="btn green mini" data-act="botAdd">➕</button></div><button class="btn red" style="width:100%;margin-bottom:10px" data-act="resetAsk">🔄 Reset everything</button><div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn blue" style="flex:1" data-act="exportSave">💾 Export</button><button class="btn blue" style="flex:1" data-act="importSave">📂 Import</button></div>${store.get(BACKUP_KEY)?'<button class="btn" style="width:100%;margin-bottom:10px" data-act="restoreAsk">↩️ Restore backup</button>':''}`
+ return``
  +`<div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn ${rk.v==='on'?'blue':'green'}" style="flex:1" data-act="rkSet" data-k="v" data-v="lb">🏆 Leaderboard</button><button class="btn ${rk.v==='on'?'green':'blue'}" style="flex:1" data-act="rkSet" data-k="v" data-v="on">🟢 Online Players</button></div>`
  +(rk.v==='on'?view('Online Players','on',on):view('Leaderboard','lb',lb));}
 const view=(title,key,arr)=>`<div class="sect">${title} · ${arr.length}</div><div style="display:flex;gap:8px;margin-bottom:8px">${seg(key,'all','🌍 All players')}${seg(key,'human','👤 Humans')}</div>${list(arr)}`;
@@ -4671,6 +4671,39 @@ renderTab=function(){
  if(tab==='clan'){const f=ct.querySelector('#clFold');if(f){f.innerHTML=[['my','🏠 My Clan'],['all','⚔️ Clans'],['chat','🌍 Chat']].map(([k,t])=>`<button class="btn ${(S.cf==='chat'?'chat':S.cf==='all'?'all':'my')===k?'green':'blue'}" style="flex:1;padding:8px 2px;font-size:13px;min-width:0" data-act="clanFolder" data-f="${k}">${t}</button>`).join('');}}
 };
 ACT.bv=function(el){S.bv=el.dataset.v;save();lastHTML.tab='';renderTab();$('#content').scrollTop=0;};
+lastHTML={};renderTab();
+})();
+
+// === PATCH: Admin-Tab (ganz links, nur für Admins) ===
+(function(){
+const nav=$('#nav');
+const st=document.createElement('style');
+st.textContent='#nav button[data-t="admin"]{order:0}body:not(.admin) #nav button[data-t="admin"]{display:none!important}';
+document.head.appendChild(st);
+const b=document.createElement('button');b.dataset.act='tab';b.dataset.t='admin';b.innerHTML='<span>🛡</span>Admin';nav.appendChild(b);
+const adm=()=>!!(globalThis.KK&&KK.admin);
+function html(){
+ const bots=world.bots,on=bots.filter(x=>x.online).length,man=bots.filter(x=>x.man).length,cl=bots.filter(x=>x.clanBot).length;
+ return`<div class="sect">🛡 Admin</div>
+ <div class="stat" style="margin:0 0 8px">🤖 ${bots.length} bots · 🟢 ${on} online · 🛠 ${man} manual · 🛡️ ${cl} clan bots · 📺 ${world.matches.length} live battles</div>
+ <div class="sect">🤖 Bots</div>
+ <div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:110px;text-align:center">${bots.length} Bots</b><button class="btn green mini" data-act="botAdd">➕</button></div>
+ <div class="stat" style="margin:0 0 8px">Manually created bots never join clans. Rename a bot: Ranks → tap the bot → ✏️ Rename.</div>
+ <div class="sect">📊 Tools</div>
+ <button class="btn blue" style="width:100%;margin-bottom:8px" data-act="admPanel">📋 Open admin panel (overview, reports, errors, tools)</button>
+ <div class="sect">💾 Data</div>
+ <div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn blue" style="flex:1" data-act="exportSave">💾 Export</button><button class="btn blue" style="flex:1" data-act="importSave">📂 Import</button></div>
+ ${store.get(BACKUP_KEY)?'<button class="btn" style="width:100%;margin-bottom:8px" data-act="restoreAsk">↩️ Restore backup</button>':''}
+ <div class="sect">⚠️ Danger zone</div>
+ <button class="btn red" style="width:100%" data-act="resetAsk">🔄 Reset everything</button>`;
+}
+ACT.admPanel=function(){if(!adm())return toast('🔒 Admin only');location.hash='';setTimeout(()=>{location.hash='#admin';},0);};
+const rt=renderTab;
+renderTab=function(){
+ if(tab==='admin'&&!adm()){tab='battle';lastHTML.tab='';}
+ if(tab==='admin'){renderTop();nav.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t==='admin'));setHTML($('#content'),html(),'tab');return;}
+ return rt();
+};
 lastHTML={};renderTab();
 })();
 </script></body></html>
