@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <!--
 SO LAEUFT ES (nur diese Datei + Firebase, kein Server):
@@ -258,7 +259,7 @@ FIREBASE RULES:
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{margin:0;height:100%;background:#08051f;font-family:'Trebuchet MS','Segoe UI',system-ui,sans-serif;color:#fff;overflow:hidden}
 body{background:radial-gradient(1200px 700px at 50% -10%,#3a2a8c 0,#150f3d 55%,#08051f 100%)}
-#app{position:relative;max-width:480px;height:100dvh;margin:0 auto;overflow:hidden;background:linear-gradient(#2a1f70,#150e40);box-shadow:0 0 80px #000c}
+#app{position:relative;width:100%;height:100dvh;margin:0;overflow:hidden;background:linear-gradient(#2a1f70,#150e40);box-shadow:0 0 80px #000c}
 .screen{position:absolute;inset:0;display:flex;flex-direction:column}
 .hidden{display:none!important}
 b,.st{text-shadow:0 2px 0 #0008}
@@ -377,7 +378,7 @@ b,.st{text-shadow:0 2px 0 #0008}
 .slotrow .card{--cw:min(64px,16vw);justify-self:center}
 .tag{display:inline-block;background:#0005;border-radius:8px;padding:2px 8px;font-size:11px;font-weight:800;margin:2px}
 #battle{position:absolute}#hud{position:absolute;top:0;left:0;right:0;z-index:5;background:linear-gradient(#2c2080cc,#1a125000);border-bottom:0}#wTop:not(.hidden){margin-top:50px}#info{display:none}#elixWrap{height:16px;margin:0 2px 4px}#elixNum{line-height:13px;font-size:12px}#bar{padding:4px 8px calc(4px + env(safe-area-inset-bottom))}#cards .card{--cw:min(60px,15.5vw)}#nextCard .card{--cw:min(38px,10vw)}
-#bar{position:absolute;left:0;right:0;bottom:0;z-index:5;background:linear-gradient(#0d083000,#0d0830b0 60%);border-top:0;pointer-events:none}#bar #cards,#bar #nextCard{pointer-events:auto}#elixWrap{opacity:.9}
+#bar{position:relative;flex:none;z-index:5;background:linear-gradient(#1a1250,#0d0830);border-top:2px solid #000a}#elixWrap{opacity:.9}
 </style></head><body>
 <div id="app">
  <div id="menu" class="screen">
@@ -1536,7 +1537,7 @@ function evSound(m){for(const e of m.ev){if(e==='tower')SND.tower();else if(e.le
 
 // ---- Battle (Players)
 function playerProfile(){return{name:S.name,av:'👑',trophies:S.trophies,deck:S.deck.slice(),kingLvl:S.lvl,lvl:id=>S.cards[id].lvl,brain:null};}
-function showScreen(s){try{const de=document.documentElement;if(s==='battle'&&!document.fullscreenElement&&(de.requestFullscreen||de.webkitRequestFullscreen)){const r=(de.requestFullscreen||de.webkitRequestFullscreen).call(de);if(r&&r.catch)r.catch(()=>{});}else if(s!=='battle'&&document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen();}catch(e){}$('#menu').classList.toggle('hidden',s!=='menu');$('#battle').classList.toggle('hidden',s!=='battle');}
+function showScreen(s){$('#menu').classList.toggle('hidden',s!=='menu');$('#battle').classList.toggle('hidden',s!=='battle');}
 let searching=null;
 function startBattle(){
  if(searching)return;const v=$('#vs'),t0=performance.now(),dur=rnd(5000,10000);v.classList.remove('hidden');
@@ -2952,7 +2953,7 @@ function arrive(){
  if(!world.bots.length)return; // 0 Bots bleibt 0 – keine automatischen Neuzugänge
  const now=Date.now();if(!S.nextBot||S.nextBot<=0||S.nextBot>now+4e6)S.nextBot=now+rn(6e5,3.6e6);
  let n=0;while(S.nextBot<=now&&n<10){
-  if(world.bots.length>=BOT_MAX){let w=null;for(const b of world.bots)if(!b.stu&&!b.inMatch&&!b.online&&(!w||b.trophies<w.trophies))w=b;
+  if(world.bots.length>=BOT_MAX){let w=null;for(const b of world.bots)if(!b.stu&&!b.inMatch&&!b.man&&!b.clanBot&&(!w||b.trophies<w.trophies))w=b;
    if(w){world.bots.splice(world.bots.indexOf(w),1);world.bots.forEach((x,k)=>x.id=k);S.botN=world.bots.length;}}
   if(world.bots.length<BOT_MAX){ACT.botAdd();n++;}S.nextBot+=rn(6e5,3.6e6);}
  if(S.nextBot<=now)S.nextBot=now+rn(6e5,3.6e6);
@@ -3401,6 +3402,7 @@ const botPick=o=>o.slice().sort((a,b)=>botSc(b)-botSc(a))[0];
 function draftBots(){const all=PLAY_CARDS.map(c=>c.id),da=[],db=[],tk=new Set();
  for(let r=0;r<8;r++){const o=shuf(all.filter(id=>!tk.has(id))).slice(0,4),a=botPick(o),b=botPick(o.filter(x=>x!==a));da.push(a);db.push(b);tk.add(a);tk.add(b);}
  return[da,db];}
+var PL_D=null;
 function draftRound(){const D=PL_D;if(!D)return;
  if(D.picks.length>=8){const opp=D.opp;PL_D=null;closeModal();
   OV={deck:D.picks,opp,cl:mkClone(opp,[],D.opps)};popp=opp;MK={t:'ch',opp};
@@ -4787,7 +4789,7 @@ const redraw=()=>{save();lastHTML.tab='';renderTab();};
 // ---- 2. Manuell erstellte Bots (Admin ➕) werden markiert und treten nie einem Clan bei
 const ba=ACT.botAdd;
 ACT.botAdd=function(...a){const n0=world.bots.length;const r=ba.apply(this,a);
- if(world.bots.length>n0){const b=world.bots[world.bots.length-1];if(!b.clanBot)b.man=1;}
+ if(a[0]&&world.bots.length>n0){const b=world.bots[world.bots.length-1];if(!b.clanBot)b.man=1;} // nur per Admin-Klick = manuell; automatische Zugänge/Server-Sync nicht
  return r;};
 // Clan-Bots werden in addBotToClan markiert (man=0). Sicherheit: manuelle Bots aus Clans entfernen
 function purgeManual(){let ch=false;for(const c of(S.clans||[]).slice()){const bad=c.mem.filter(m=>{const b=world.bots.find(x=>'b:'+x.name===m.k);return b&&b.man;});
@@ -5333,13 +5335,13 @@ Object.assign(ACT,{
  clanDisbandAsk(){showModal(`<h2>🗑 Disband clan?</h2><div class="stat" style="font-size:14px;margin:8px 0">All members leave and the clan is deleted. This can’t be undone.</div><button class="btn red" style="width:100%" data-act="clanDisbandYes">Disband</button><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`);},
  clanDisbandYes(){const c=my();if(!c||c.lead!=='me')return;S.clans.splice(S.clans.indexOf(c),1);S.cm='don';S.cf='all';closeModal();redraw();toast('Clan disbanded');},
  clanRqOk(el){const c=my();if(!c||c.lead!=='me')return;const g=ensure(c),k=el.dataset.k,b=botOf(k);g.rq=g.rq.filter(r=>r.k!==k);
-  if(!b||S.clans.some(x=>x.mem.some(m=>m.k===k)))return redraw();if(c.mem.length>=g.max)return toast('Clan is full');
+  if(!b||b.man||S.clans.some(x=>x.mem.some(m=>m.k===k)))return redraw();if(c.mem.length>=g.max)return toast('Clan is full');
   c.mem.push({k,t:Date.now()});g.seen.push(k);if(b.trophies<c.req)b.trophies=c.req;lg(c,'✅ '+b.name+' joined');redraw();toast('✅ '+b.name+' joined');},
  clanRqNo(el){const c=my();if(!c||c.lead!=='me')return;const g=ensure(c);g.rq=g.rq.filter(r=>r.k!==el.dataset.k);redraw();},
  clanInvList(){const c=my();if(!c||c.lead!=='me')return;const g=ensure(c);
-  const l=world.bots.filter(b=>!b.stu&&!S.clans.some(x=>x.mem.some(m=>m.k===bk(b)))&&!c.ban.includes(bk(b))&&b.trophies>=c.req).sort((a,b)=>b.trophies-a.trophies).slice(0,30);
+  const l=world.bots.filter(b=>!b.stu&&!b.man&&!S.clans.some(x=>x.mem.some(m=>m.k===bk(b)))&&!c.ban.includes(bk(b))&&b.trophies>=c.req).sort((a,b)=>b.trophies-a.trophies).slice(0,30);
   showModal(`<h2>✉️ Invite players</h2><div class="stat" style="margin:0 0 6px">Players without a clan who meet your trophy requirement (${c.req} 🏆).</div><div style="max-height:52vh;overflow:auto">${l.map(b=>{const cd=Date.now()-(g.inv[bk(b)]||0)<18e5;return`<div class="row" style="cursor:default"><div class="ra">${b.av}</div><div style="flex:1;min-width:0"><div class="rn">${esc(b.name)}</div><span class="rs">${b.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline'} · 🏆 ${b.trophies}</span></div>${cd?'<span class="rs">invited</span>':`<button class="btn green mini" data-act="clanInv" data-k="${bk(b)}">Invite</button>`}</div>`;}).join('')||'<div class="stat">Nobody available right now.</div>'}</div><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);},
- clanInv(el){const c=my();if(!c||c.lead!=='me')return;const g=ensure(c),k=el.dataset.k,b=botOf(k);if(!b)return;
+ clanInv(el){const c=my();if(!c||c.lead!=='me')return;const g=ensure(c),k=el.dataset.k,b=botOf(k);if(!b||b.man)return;
   if(c.mem.length>=g.max)return toast('Clan is full');g.inv[k]=Date.now();
   const p=Math.max(.3,Math.min(.9,.35+.45*(b.act||.5)+(b.trophies>=c.req*1.2?.1:0)));
   if(Math.random()<p){c.mem.push({k,t:Date.now()});g.seen.push(k);lg(c,'✉️ '+b.name+' accepted the invite');toast('✅ '+b.name+' joined your clan!');}else toast('❌ '+b.name+' declined');
@@ -5411,7 +5413,7 @@ setInterval(()=>{let ch=false;
   g.seen=c.mem.map(m=>m.k);
   g.rq=(g.rq||[]).filter(r=>botOf(r.k)&&!S.clans.some(x=>x.mem.some(m=>m.k===r.k))&&Date.now()-r.t<18e5);
   if(g.type==='request'&&c.mem.length<g.max&&g.rq.length<8&&Math.random()<.05){
-   const el=world.bots.filter(b=>!b.stu&&b.online&&b.trophies>=c.req&&!c.ban.includes(bk(b))&&!S.clans.some(x=>x.mem.some(m=>m.k===bk(b)))&&!g.rq.some(r=>r.k===bk(b)));
+   const el=world.bots.filter(b=>!b.stu&&!b.man&&b.online&&b.trophies>=c.req&&!c.ban.includes(bk(b))&&!S.clans.some(x=>x.mem.some(m=>m.k===bk(b)))&&!g.rq.some(r=>r.k===bk(b)));
    if(el.length){const b=el[Math.floor(Math.random()*el.length)];g.rq.push({k:bk(b),t:Date.now()});ch=true;}}}
  if(ch&&tab==='clan'&&$('#modal').classList.contains('hidden')){lastHTML.tab='';renderTab();}},1500);
 lastHTML={};renderTop();renderTab();
