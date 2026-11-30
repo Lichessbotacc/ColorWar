@@ -4706,4 +4706,176 @@ renderTab=function(){
 };
 lastHTML={};renderTab();
 })();
+// === PATCH: Real-money Shop (PayPal) · Clash-Royale-style prices · Daily offers · Order queue + Admin delivery ===
+(function(){
+const PP='https://www.paypal.com/donate?business=DarkOnTeams%40gmail.com&currency_code=EUR';
+const PPNAME='DarkOnBalls Patron';
+const dayKey=()=>new Date().toDateString();
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>Number(n).toLocaleString('en-US');
+const eur=n=>'€'+Number(n).toFixed(2);
+function seed(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19;}return()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return((h^=h>>>16)>>>0)/4294967296;};}
+const arI=()=>arenaFor(S.best||0).i;
+const gemI='💎',goldI='🪙';
+
+// ---------- Catalog (real money, EUR) ----------
+const GEMPACKS=[
+ {id:'g80',n:'Pile of Gems',eur:0.99,give:{gems:80}},
+ {id:'g500',n:'Pouch of Gems',eur:4.99,give:{gems:500}},
+ {id:'g1200',n:'Bucket of Gems',eur:9.99,give:{gems:1200}},
+ {id:'g2500',n:'Barrel of Gems',eur:19.99,give:{gems:2500}},
+ {id:'g6500',n:'Wagon of Gems',eur:49.99,give:{gems:6500}},
+ {id:'g14000',n:'Mountain of Gems',eur:99.99,give:{gems:14000}}];
+const DAILYPOOL=[
+ {id:'ds1',n:'Giant Deal',eur:0.99,give:{chests:['giant'],gems:100}},
+ {id:'ds2',n:'Magic Deal',eur:1.99,give:{chests:['magic'],gems:100}},
+ {id:'ds3',n:'Double Giant',eur:2.99,give:{chests:['giant','giant'],gold:5000}},
+ {id:'ds4',n:'Gold Rush',eur:0.99,give:{gold:10000}},
+ {id:'ds5',n:'Gold & Magic',eur:1.99,give:{chests:['magic'],gold:5000}},
+ {id:'ds6',n:'Super Deal',eur:4.99,give:{chests:['super'],gems:200}}];
+const ARENAPACK={id:'ap',n:'Arena Pack',eur:4.99};
+const arenaGive=ar=>({chests:['magic'],gems:300,gold:2000+500*Math.min(12,Math.max(0,ar|0))});
+const CAT={};GEMPACKS.concat(DAILYPOOL,[ARENAPACK]).forEach(x=>CAT[x.id]=x);
+function giveOf(id,ar){const c=CAT[id];if(!c)return null;return id==='ap'?arenaGive(ar):c.give;}
+function giveText(g){const p=[];if(!g)return'';(g.chests||[]).forEach(t=>p.push((CHESTS[t]?CHESTS[t].n:t)));if(g.gems)p.push(fmt(g.gems)+' '+gemI);if(g.gold)p.push(fmt(g.gold)+' '+goldI);(g.cards||[]).forEach(c=>p.push(c.n+'× '+(CARDS[c.id]?CARDS[c.id].name:c.id)));return p.join(' + ');}
+
+// ---------- Gem prices (Clash Royale style, scaled by arena) ----------
+const CHBASE={silver:25,gold:75,giant:210,magic:320,super:1600};
+const chestPrice=(t,ar)=>Math.round(CHBASE[t]*(1+Math.min(ar,10)*.14)/5)*5;
+const GOLDPACKS=[[1000,100],[2500,240],[5000,460],[10000,880],[25000,2000],[50000,3600],[100000,4500]];
+const PRC={c:4,r:28,e:240};
+
+// ---------- Daily offers ----------
+function daily(){const ar=arI();
+ if(!S.shop2||S.shop2.d!==dayKey()||S.shop2.ar!==ar)S.shop2={d:dayKey(),ar,b:[],ord:[]};
+ const R=seed(dayKey()+'|'+ar),pool=PLAY_CARDS.filter(c=>c.ar<=ar),by=r=>pool.filter(c=>c.rar===r),pk=a=>a[Math.floor(R()*a.length)];
+ const o=[],used=new Set();
+ const add=r=>{let a=by(r).filter(c=>!used.has(c.id));if(!a.length)a=by('r').filter(c=>!used.has(c.id));if(!a.length)return;const c=pk(a);used.add(c.id);const q=c.rar==='c'?20+Math.floor(R()*21):c.rar==='r'?3+Math.floor(R()*4):1+Math.floor(R()*2);o.push({id:c.id,n:q,p:q*PRC[c.rar]});};
+ add('c');add('c');add('r');add('e');
+ const sp=DAILYPOOL.slice(),pick=[];for(let k=0;k<2&&sp.length;k++)pick.push(sp.splice(Math.floor(R()*sp.length),1)[0]);
+ return{cards:o,specials:pick,ar};}
+
+// ---------- Shop UI ----------
+const css=document.createElement('style');
+css.textContent=`.shg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.shg.g3{grid-template-columns:repeat(3,1fr)}
+.sht{background:linear-gradient(#4b3aa8,#33267f);border:2px solid #7a68e0;border-radius:14px;padding:8px 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:800}
+.sht.sp{border-color:#ffd75e;background:linear-gradient(#5a46c8,#3b2d9a)}.sht .big{font-size:20px;font-weight:900}.sht .btn{width:100%;font-size:13px;padding:7px 4px}.sht .sm{font-size:10px;opacity:.8;font-weight:700}
+.badge{background:#e53935;border-radius:8px;padding:1px 6px;font-size:10px;font-weight:900}
+.ordrow{font-size:12px;padding:6px 0;border-bottom:1px solid #fff2}.ordrow .btn{padding:5px 9px;font-size:12px;margin:3px 3px 0 0}`;
+document.head.appendChild(css);
+
+const chestTile=(t,ar)=>`<div class="sht">${chestSVG(t,54)}<div>${CHESTS[t].n}</div><button class="btn green" data-act="shGem" data-t="${t}">${gemI} ${fmt(chestPrice(t,ar))}</button></div>`;
+const moneyTile=(x,extra)=>`<div class="sht ${extra||''}">${x.give&&x.give.gems&&!x.give.chests&&!x.give.gold?`<div class="big">${gemI}</div><div>${fmt(x.give.gems)} Gems</div>`:`<div class="big">🎁</div><div>${esc(x.n)}</div>`}<div class="sm">${x.id==='ap'?giveText(arenaGive(arI())):x.give&&(x.give.chests||x.give.gold)?giveText(x.give):esc(x.n)}</div><button class="btn" data-act="shPay" data-id="${x.id}">${eur(x.eur)}</button></div>`;
+
+function shopHTML(){const d=daily(),ar=d.ar,u=KK.user;
+ let h=`<div class="stat" style="margin:0 0 6px">${u?'':'⚠️ Sign in with an account to buy with real money (items are delivered to your account).'}</div>`;
+ h+=`<div class="sect">🎁 Special offer <span class="chip">${esc(ARENAS[ar].n)}</span></div><div class="shg" style="grid-template-columns:1fr">${moneyTile(Object.assign({},ARENAPACK,{give:null}),'sp')}</div>`;
+ h+=`<div class="sect">⏰ Daily deals <span class="chip">resets at midnight</span></div><div class="shg">${d.specials.map(x=>{const done=S.shop2.ord.includes(x.id);return done?`<div class="sht" style="opacity:.6"><div class="big">✅</div><div>${esc(x.n)}</div><div class="sm">ordered today</div></div>`:moneyTile(x,'sp');}).join('')}</div>`;
+ h+=`<div style="margin-top:8px">`+d.cards.map((x,i)=>{const done=S.shop2.b.includes(i);
+  return`<div class="row" style="cursor:default"><div style="flex:none">${cardHTML(x.id,0)}</div><div style="flex:1;min-width:0"><div class="rn">${CARDS[x.id].name} ×${x.n}</div><span class="rs">${RAR[CARDS[x.id].rar].n}</span></div><button class="btn mini" data-act="card" data-id="${x.id}">ℹ️</button>${done?'<span class="rs">✅ bought</span>':`<button class="btn green mini" data-act="shCard" data-i="${i}">${goldI} ${fmt(x.p)}</button>`}</div>`;}).join('')+`</div>`;
+ h+=`<div class="sect">📦 Treasure chests <span class="chip">open instantly</span></div><div class="shg g3">${['silver','gold','giant','magic','super'].map(t=>chestTile(t,ar)).join('')}</div>`;
+ h+=`<div class="sect">${goldI} Gold</div><div class="shg g3">${GOLDPACKS.map(([g,c],i)=>`<div class="sht"><div class="big">${goldI}</div><div>${fmt(g)}</div><button class="btn green" data-act="shGold" data-i="${i}">${gemI} ${fmt(c)}</button></div>`).join('')}</div>`;
+ h+=`<div class="sect">${gemI} Gems <span class="chip">real money</span></div><div class="shg g3">${GEMPACKS.map(x=>moneyTile(x)).join('')}</div>`;
+ h+=`<div class="sect">📜 My orders</div><div id="myOrders" class="stat" style="text-align:left">${u?'Loading…':'Sign in to see your orders.'}</div>
+ <div class="stat">Payment via PayPal. After your payment the admin checks it and your items are added to your account automatically (usually within a few hours).</div>`;
+ return h;}
+
+// ---------- Buying with gems / gold ----------
+Object.assign(ACT,{
+ shCard(el){const d=daily(),i=+el.dataset.i,x=d.cards[i];if(!x||S.shop2.b.includes(i))return;if(S.gold<x.p)return toast('Not enough gold');
+  S.gold-=x.p;S.shop2.b.push(i);const c=S.cards[x.id],nw=!c.own;c.own=true;c.copies+=nw?x.n-1:x.n;save();lastHTML.tab='';renderTab();toast('✅ '+x.n+'× '+CARDS[x.id].name);},
+ shGem(el){const t=el.dataset.t,p=chestPrice(t,arI());if(!CHBASE[t])return;if((S.gems|0)<p)return toast('Not enough gems 💎');
+  S.gems-=p;const r=openChest(S,t);save();lastHTML={};renderTab();renderTop();loot(t,r);},
+ shGold(el){const g=GOLDPACKS[+el.dataset.i];if(!g)return;if((S.gems|0)<g[1])return toast('Not enough gems 💎');S.gems-=g[1];S.gold+=g[0];save();lastHTML={};renderTab();renderTop();toast('✅ +'+fmt(g[0])+' 🪙');}
+});
+
+// ---------- PayPal order ----------
+const code=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return s;};
+let pend=null;
+ACT.shPay=function(el){const id=el.dataset.id,c=CAT[id];if(!c)return;
+ if(!KK.user){showModal(`<h2>👤 Sign in first</h2><div class="stat">Real-money purchases are delivered to your account, so you need to be signed in.</div><button class="btn green" style="width:100%" data-act="accOpen">Sign in / Create account</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);return;}
+ const ar=arI(),g=giveOf(id,ar),cd=code();pend={id,cd,ar,label:c.n,eur:c.eur};
+ const url=PP+'&amount='+c.eur.toFixed(2)+'&item_name='+encodeURIComponent(PPNAME+' | '+c.n+' | '+S.name+' | '+cd);
+ showModal(`<h2>🛒 ${esc(c.n)}</h2><div style="text-align:center;font-size:16px;font-weight:900;margin:6px 0">${esc(giveText(g))}</div><div style="text-align:center;font-size:24px;font-weight:900;margin:6px 0">${eur(c.eur)}</div>
+ <div class="stat" style="margin:0 0 8px">Order code: <b>${cd}</b> · Account: <b>${esc(S.name)}</b><br>Pay the exact amount via PayPal. The admin will add the items to your account after checking the payment.</div>
+ <a class="btn green big" style="display:block;text-align:center;text-decoration:none;font-size:18px" href="${url}" target="_blank" rel="noopener" data-act="shPaid">💳 Pay with PayPal</a><button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancel</button>`);};
+ACT.shPaid=function(){if(!pend||!KK.user||!KK.F)return;const p=pend;pend=null;const D=KK.F.D,db=KK.F.db,uid=KK.user.uid;
+ D.set(D.ref(db,'orders/'+uid+'/'+p.cd),{t:Date.now(),uid,name:S.name,item:p.id,label:p.label,eur:p.eur,ar:p.ar,status:'pending'}).then(()=>{
+  if(p.id.startsWith('ds')){S.shop2.ord.push(p.id);save();}
+  toast('📨 Order '+p.cd+' sent');lastHTML.tab='';
+ }).catch(e=>toast('⚠️ Order failed: '+(e.code||e.message)));
+ setTimeout(()=>{showModal(`<h2>📨 Order sent</h2><div class="stat" style="margin:8px 0">Order code <b>${p.cd}</b>.<br>Finish the payment in the PayPal tab. Your items arrive automatically once the admin has confirmed it.</div><button class="btn green" style="width:100%" data-act="close">OK</button>`);},400);};
+
+async function myOrders(){const el=$('#myOrders');if(!el||!KK.user||!KK.F)return;const D=KK.F.D;
+ try{const s=await D.get(D.ref(KK.F.db,'orders/'+KK.user.uid));const a=[];s.forEach(c=>{a.push(c.val());});a.sort((x,y)=>y.t-x.t);
+  const e=$('#myOrders');if(!e)return;e.innerHTML=a.length?a.slice(0,8).map(o=>`<div class="ordrow">${o.status==='done'?'✅':o.status==='rejected'?'❌':'⏳'} ${esc(o.label)} · ${eur(o.eur)} · <span style="opacity:.7">${new Date(o.t).toLocaleDateString()}</span></div>`).join(''):'No orders yet.';}catch(e){el.textContent='Orders not available.';}}
+
+// ---------- Claim deliveries (grants) ----------
+let claiming=false;
+async function claim(){if(claiming||!KK.user||!KK.F||typeof S==='undefined')return;claiming=true;
+ try{const D=KK.F.D,db=KK.F.db,uid=KK.user.uid,s=await D.get(D.ref(db,'grants/'+uid));if(!s.exists())return;
+  const got=[];s.forEach(c=>{got.push([c.key,c.val()]);});S.claimed=S.claimed||[];let lines=[],changed=false;
+  for(const[k,g]of got){
+   if(!S.claimed.includes(k)){
+    if(g.gems)S.gems=(S.gems|0)+(+g.gems|0);if(g.gold)S.gold+=(+g.gold|0);
+    (g.cards||[]).forEach(c=>{const d=S.cards[c.id];if(d){const nw=!d.own;d.own=true;d.copies+=nw?c.n-1:c.n;}});
+    let opened=0;(g.chests||[]).forEach(t=>{if(!CHESTS[t])return;const i=S.chests.findIndex(x=>!x);if(i>=0)S.chests[i]={type:t,ready:true};else{openChest(S,t);opened++;}});
+    S.claimed.push(k);S.claimed=S.claimed.slice(-60);lines.push(esc(g.label||'Delivery')+': '+esc(giveText(g))+(opened?' (chests opened – slots were full)':''));changed=true;save();}
+   try{await D.remove(D.ref(db,'grants/'+uid+'/'+k));}catch(e){}
+  }
+  if(changed){try{await D.set(D.ref(db,'saves/'+uid),{json:snapshot(),updated:D.serverTimestamp()});}catch(e){}
+   lastHTML={};renderTab();renderTop();showModal(`<h2>🎁 Delivery!</h2><div style="text-align:center;font-size:15px;font-weight:800;margin:8px 0">${lines.join('<br>')}</div><button class="btn green" style="width:100%" data-act="close">Awesome!</button>`);}
+ }catch(e){console.warn('claim',e&&(e.code||e.message));}finally{claiming=false;}}
+setInterval(claim,20000);setTimeout(claim,4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)claim();});
+
+// ---------- Admin: orders + manual delivery ----------
+const adm=()=>!!KK.admin;
+const OR={orders:[],players:[],msg:'',at:0};
+const fld='width:100%;padding:8px;border-radius:8px;border:0;font-size:14px;margin-bottom:6px;font-weight:700';
+function mkGrant(item,ar,label){const g=giveOf(item,ar);return g?Object.assign({t:Date.now(),label},g):null;}
+function ordHTML(){
+ const pend=OR.orders.filter(o=>o.status==='pending'),done=OR.orders.filter(o=>o.status!=='pending').slice(0,10);
+ const row=o=>`<div class="ordrow">${o.status==='pending'?'⏳':o.status==='done'?'✅':'❌'} <b>${esc(o.name)}</b> · ${esc(o.label)} · <b>${eur(o.eur)}</b> · <span style="opacity:.7">${new Date(o.t).toLocaleString()}</span><br><span style="opacity:.8">Code <b>${esc(o.k)}</b> · gets: ${esc(giveText(giveOf(o.item,o.ar))||'?')}</span>${o.status==='pending'?`<br><button class="btn green" data-act="ordGrant" data-u="${esc(o.uid)}" data-k="${esc(o.k)}">✅ Payment received – deliver</button><button class="btn red" data-act="ordRej" data-u="${esc(o.uid)}" data-k="${esc(o.k)}">✖ Reject</button>`:''}</div>`;
+ const opts=OR.players.map(p=>`<option value="${esc(p.uid)}">${esc(p.name)} (${p.trophies|0}🏆)</option>`).join('');
+ const items=GEMPACKS.concat([ARENAPACK],DAILYPOOL).map(x=>`<option value="${x.id}">${esc(x.n)} – ${eur(x.eur)}</option>`).join('');
+ return`<div class="sect">💰 Orders & delivery</div>${OR.msg?`<div class="stat" style="margin:0 0 6px">${esc(OR.msg)}</div>`:''}
+ <button class="btn blue" style="width:100%;margin-bottom:8px" data-act="ordLoad">↻ Load orders & players</button>
+ <div class="stat" style="text-align:left;margin:0"><b>Pending (${pend.length})</b></div>${pend.map(row).join('')||'<div class="stat">No pending orders.</div>'}
+ ${done.length?`<div class="stat" style="text-align:left;margin:8px 0 0"><b>Recent</b></div>${done.map(row).join('')}`:''}
+ <div class="sect">➕ Add items to a player's account</div>
+ <input id="mgFilter" placeholder="Filter player name…" style="${fld}"><select id="mgPl" style="${fld}">${opts||'<option value="">(load players first)</option>'}</select>
+ <select id="mgItem" style="${fld}"><option value="">– Custom amounts below –</option>${items}</select>
+ <div style="display:flex;gap:6px"><input id="mgGems" type="number" placeholder="+ Gems" style="${fld}"><input id="mgGold" type="number" placeholder="+ Gold" style="${fld}"></div>
+ <select id="mgChest" style="${fld}"><option value="">No chest</option>${['silver','gold','giant','magic','super'].map(t=>`<option value="${t}">${CHESTS[t].n}</option>`).join('')}</select>
+ <button class="btn green" style="width:100%" data-act="mgAdd">🎁 Add to account</button>
+ <div class="stat">Items are delivered the next time the player has the game open (within ~20 s).</div>`;}
+function paint(){const e=$('#kkOrders');if(e){e.innerHTML=ordHTML();const f=$('#mgFilter');if(f)f.oninput=()=>{const q=f.value.toLowerCase(),s=$('#mgPl');[...s.options].forEach(o=>o.hidden=!!q&&!o.textContent.toLowerCase().includes(q));const v=[...s.options].find(o=>!o.hidden);if(v)s.value=v.value;};}}
+ACT.ordLoad=async function(){if(!adm()||!KK.F)return toast('🔒 Admin only');const D=KK.F.D,db=KK.F.db;OR.msg='Loading…';paint();
+ try{const [o,p]=await Promise.all([D.get(D.ref(db,'orders')),D.get(D.query(D.ref(db,'players'),D.orderByChild('trophies'),D.limitToLast(200)))]);
+  const a=[];o.forEach(u=>u.forEach(c=>{a.push(Object.assign({k:c.key},c.val()));}));a.sort((x,y)=>y.t-x.t);OR.orders=a;
+  const pl=[];p.forEach(c=>{const v=c.val();if(v&&v.name)pl.push({uid:c.key,name:v.name,trophies:v.trophies});});pl.sort((x,y)=>x.name.localeCompare(y.name));OR.players=pl;OR.msg='';}
+ catch(e){OR.msg='⚠️ '+(e.code||e.message)+' – check the database rules (see instructions).';}paint();};
+ACT.ordGrant=async function(el){if(!adm())return toast('🔒 Admin only');const u=el.dataset.u,k=el.dataset.k,o=OR.orders.find(x=>x.k===k&&x.uid===u);if(!o)return;
+ const g=mkGrant(o.item,o.ar,o.label);if(!g)return toast('Unknown item');const D=KK.F.D,db=KK.F.db;
+ try{await D.set(D.ref(db,'grants/'+u+'/'+k),g);await D.update(D.ref(db,'orders/'+u+'/'+k),{status:'done'});o.status='done';OR.msg='✅ Delivered to '+o.name;}catch(e){OR.msg='⚠️ '+(e.code||e.message);}paint();};
+ACT.ordRej=async function(el){if(!adm())return toast('🔒 Admin only');const u=el.dataset.u,k=el.dataset.k,o=OR.orders.find(x=>x.k===k&&x.uid===u);if(!o)return;
+ try{await KK.F.D.update(KK.F.D.ref(KK.F.db,'orders/'+u+'/'+k),{status:'rejected'});o.status='rejected';}catch(e){OR.msg='⚠️ '+(e.code||e.message);}paint();};
+ACT.mgAdd=async function(){if(!adm())return toast('🔒 Admin only');const uid=($('#mgPl')||{}).value,item=($('#mgItem')||{}).value,gems=+($('#mgGems')||{}).value||0,gold=+($('#mgGold')||{}).value||0,ch=($('#mgChest')||{}).value;
+ if(!uid)return toast('Choose a player');const pl=OR.players.find(p=>p.uid===uid);
+ let g=item?mkGrant(item,pl&&pl.trophies?arenaFor(pl.trophies).i:0,CAT[item].n):{t:Date.now(),label:'Admin delivery'};
+ if(gems>0)g.gems=(g.gems||0)+Math.min(gems,1e6);if(gold>0)g.gold=(g.gold||0)+Math.min(gold,1e8);if(ch)g.chests=(g.chests||[]).concat([ch]);
+ if(!g.gems&&!g.gold&&!(g.chests&&g.chests.length))return toast('Nothing to add');
+ try{await KK.F.D.push(KK.F.D.ref(KK.F.db,'grants/'+uid),g);OR.msg='✅ Added to '+(pl?pl.name:uid)+': '+giveText(g);}catch(e){OR.msg='⚠️ '+(e.code||e.message);}paint();};
+
+// ---------- Tab rendering ----------
+const rt=renderTab;
+renderTab=function(){
+ if(tab==='shop'){renderTop();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));setHTML($('#content'),shopHTML(),'tab');myOrders();return;}
+ const r=rt.apply(this,arguments);
+ if(tab==='admin'&&adm()){const c=$('#content');if(c&&!$('#kkOrders')){c.insertAdjacentHTML('beforeend','<div id="kkOrders"></div>');paint();if(!OR.at){OR.at=1;setTimeout(()=>ACT.ordLoad(),300);}}}
+ return r;};
+lastHTML={};renderTab();
+})();
+
 </script></body></html>
