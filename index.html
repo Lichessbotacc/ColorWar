@@ -5383,6 +5383,56 @@ lastHTML={};renderTop();renderTab();
 })();
 
 
+
+// === Exakter Match-Zustand: speichern / wiederherstellen (Einheiten, Türme, Elixier, Hände, Brains …) ===
+(function(){
+ const SKIP_M=new Set(['p','brains','onEnd','A','B','id','speed','watch','snd','wall','ev','acc','msg','shown','endAt','tw0']);
+ const SKIP_B=new Set(['pf','st','arch']);
+ globalThis.__snapMatch=function(m){
+  const cardId=new Map(Object.entries(CARDS).map(([k,v])=>[v,k])),botName=new Map(world.bots.map(b=>[b,b.name]));
+  const ids=new Map(),tab=[];
+  function enc(v){
+   if(typeof v==='function'||typeof v==='symbol')return undefined;
+   if(v===null||typeof v!=='object'){if(typeof v==='number'&&!isFinite(v))return{$n:String(v)};return v;}
+   if(cardId.has(v))return{$c:cardId.get(v)};
+   if(botName.has(v))return{$b:botName.get(v)};
+   if(v===m)return{$m:1};
+   if(v===m.p[0])return{$p:0};if(v===m.p[1])return{$p:1};
+   if(m.brains[0]&&v===m.brains[0])return{$k:0};if(m.brains[1]&&v===m.brains[1])return{$k:1};
+   if(ids.has(v))return{$r:ids.get(v)};
+   const id=tab.length;ids.set(v,id);tab.push(null);let o;
+   if(Array.isArray(v))o={a:v.map(x=>{const e=enc(x);return e===undefined?null:e;})};
+   else if(v instanceof Set)o={s:[...v].map(enc).filter(e=>e!==undefined)};
+   else if(v instanceof Map)o={mp:[...v].map(([k,x])=>[enc(k),enc(x)])};
+   else{const p={};for(const k of Object.keys(v)){const e=enc(v[k]);if(e!==undefined)p[k]=e;}o={o:p};}
+   tab[id]=o;return{$r:id};
+  }
+  const f={};for(const k of Object.keys(m)){if(SKIP_M.has(k))continue;const e=enc(m[k]);if(e!==undefined)f[k]=e;}
+  const k=[0,1].map(i=>{const br=m.brains[i];if(!br)return null;const o={};for(const key of Object.keys(br)){if(SKIP_B.has(key))continue;const e=enc(br[key]);if(e!==undefined)o[key]=e;}return o;});
+  return JSON.stringify({v:1,f,k,tab});
+ };
+ globalThis.__restoreMatch=function(m,str){
+  const d=JSON.parse(str);if(!d||d.v!==1)return false;
+  const objs=d.tab.map(t=>t.a?[]:t.s?new Set():t.mp?new Map():{});
+  const get=x=>{
+   if(x===null||typeof x!=='object')return x;
+   if(x.$r!=null)return objs[x.$r];
+   if(x.$c!=null)return CARDS[x.$c];
+   if(x.$b!=null)return world.bots.find(b=>b.name===x.$b);
+   if(x.$m)return m;if(x.$p!=null)return m.p[x.$p];if(x.$k!=null)return m.brains[x.$k];
+   if(x.$n!=null)return Number(x.$n);
+   return x;
+  };
+  d.tab.forEach((t,i)=>{const o=objs[i];
+   if(t.a)t.a.forEach(x=>o.push(get(x)));
+   else if(t.s)t.s.forEach(x=>o.add(get(x)));
+   else if(t.mp)t.mp.forEach(([k,x])=>o.set(get(k),get(x)));
+   else for(const k in t.o)o[k]=get(t.o[k]);});
+  for(const k in d.f)m[k]=get(d.f[k]);
+  [0,1].forEach(i=>{const bp=d.k[i],br=m.brains[i];if(!bp||!br)return;for(const k in bp)br[k]=get(bp[k]);});
+  m.acc=0;m.ev=[];return true;
+ };
+})();
 // === PATCH 23: Komplett Online – Bot-Schichten, 10 Runden/Tag, Kämpfe laufen immer weiter, auch nach Reload ===
 (function(){
  BKEYS.push('dn','dd');
@@ -5400,7 +5450,7 @@ lastHTML={};renderTop();renderTab();
  const sm=World.prototype.startMatch;
  World.prototype.startMatch=function(a,b){const m=sm.call(this,a,b);m.wall=Date.now();return m;};
  const sn0=snapshot;
- snapshot=function(){try{S.lm=world.matches.filter(m=>m.wall&&!m.over&&!m.ch&&!m.lesson&&m.A&&m.B&&world.bots.includes(m.A)&&world.bots.includes(m.B)).map(m=>({a:m.A.name,b:m.B.name,w:m.wall}));}catch(e){}return sn0.apply(this,arguments);};
+ snapshot=function(){try{S.lm=world.matches.filter(m=>m.wall&&!m.over&&!m.ch&&!m.lesson&&m.A&&m.B&&world.bots.includes(m.A)&&world.bots.includes(m.B)).slice(0,40).map(m=>({a:m.A.name,b:m.B.name,w:m.wall,sv:Date.now(),s:globalThis.__snapMatch?__snapMatch(m):null}));}catch(e){}return sn0.apply(this,arguments);};
  // Start: Reload mitten im eigenen Kampf = aufgegeben = Niederlage
  const L=S.live;globalThis.__liveAtBoot=L;
  if(L){S.live=null;
@@ -5418,7 +5468,8 @@ lastHTML={};renderTop();renderTab();
    for(const r of S.lm){const a=world.bots.find(x=>x.name===r.a),b=world.bots.find(x=>x.name===r.b);
     if(!a||!b||a===b||a.inMatch||b.inMatch)continue;
     const m=world.startMatch(a,b);m.wall=r.w;a.online=b.online=true;a.left=Math.max(a.left||0,2);b.left=Math.max(b.left||0,2);a.sessEnd=b.sessEnd=1800;
-    const steps=Math.min(Math.floor((Date.now()-r.w)/50),7000);
+    let exact=false;try{if(r.s&&globalThis.__restoreMatch)exact=__restoreMatch(m,r.s);}catch(e){console.error('restore',e);}
+    const steps=exact?Math.min(Math.floor((Date.now()-(r.sv||Date.now()))/50),7000):Math.min(Math.floor((Date.now()-r.w)/50),7000);
     for(let i=0;i<steps&&!m.over;i++)m.step(1/20);
     if(m.over){const i=world.matches.indexOf(m);if(i>=0)world.matches.splice(i,1);}
    }
@@ -5439,12 +5490,14 @@ const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": fals
  const real=b=>!!b&&!b.stu&&!b.human&&world.bots.includes(b);
  const fullOf=b=>JSON.stringify(Object.fromEntries(BKEYS.map(k=>[k,b[k]])));
  // ------------------------------------------------ HOST
- globalThis.__worldExport=function(){
+ const mkKey=(a,b,w)=>(a+'|'+b+'|'+w).replace(/[.$#\[\]\/]/g,'_');
+ globalThis.__worldExport=function(withSnaps){
   const bs=world.bots.filter(b=>!b.stu);
   return{
    pub:bs.map(b=>({n:b.name,av:b.av,tr:b.trophies|0,b:b.best|0,w:b.wins|0,l:b.losses|0,lv:b.lvl|0,on:b.online?1:0,im:b.inMatch?1:0,dn:b.dn|0,dd:b.dd||'',ls:b.lastSeen|0})),
    full:bs.map(fullOf),
-   lm:world.matches.filter(m=>m.wall&&!m.over&&!m.ch&&!m.lesson&&real(m.A)&&real(m.B)).map(m=>({a:m.A.name,b:m.B.name,w:m.wall})),
+   lm:world.matches.filter(m=>m.wall&&!m.over&&!m.ch&&!m.lesson&&real(m.A)&&real(m.B)).map(m=>({a:m.A.name,b:m.B.name,w:m.wall,k:mkKey(m.A.name,m.B.name,m.wall)})),
+   snaps:withSnaps?Object.fromEntries(world.matches.filter(m=>m.wall&&!m.over&&!m.ch&&!m.lesson&&real(m.A)&&real(m.B)).map(m=>[mkKey(m.A.name,m.B.name,m.wall),{sv:Date.now(),s:__snapMatch(m)}])):null,
    rc:world.recent.slice(0,10).map(r=>({a:r.a,b:r.b,av:r.av,bv:r.bv,ca:r.ca,cb:r.cb,w:r.w}))};
  };
  globalThis.__setBotCount=function(n){let g=0;
@@ -5473,15 +5526,16 @@ const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": fals
   const tx=document.createElement('span'),cb=document.createElement('button');cb.textContent='Copy Firebase rules';cb.style.cssText='font:700 11px sans-serif';
   cb.onclick=()=>{try{navigator.clipboard.writeText(RULES_JSON);cb.textContent='Copied!';}catch(e){prompt('Rules',RULES_JSON);}};
   bar.append(tx,cb);document.body.appendChild(bar);tx.textContent='HOST: log in as admin (Account) …';
-  let off=false,lastFull=0,busy=false;
+  let off=false,lastFull=0,lastMs=0,busy=false;
   const clean=x=>JSON.parse(JSON.stringify(x));
   setInterval(async()=>{
    const K=globalThis.KK,f=K&&K.F&&K.user&&K.admin?K.F:null;
    if(!f){tx.textContent='HOST: log in as admin (Account) – world is not published yet';bar.style.background='#c0392b';return;}
    if(!off){off=true;f.D.onChildAdded(f.D.ref(f.db,'inbox'),snap=>{const ev=snap.val();f.D.remove(snap.ref).catch(()=>{});try{__applyEvent(ev);}catch(e){}});}
    if(busy)return;busy=true;
-   try{const ex=__worldExport(),now=Date.now();
+   try{const now=Date.now(),wantMs=now-lastMs>5000,ex=__worldExport(wantMs);
     await f.D.set(f.D.ref(f.db,'world/pub'),clean({t:now,bots:ex.pub,lm:ex.lm,rc:ex.rc}));
+    if(wantMs){lastMs=now;await f.D.set(f.D.ref(f.db,'world/ms'),clean(ex.snaps||{}));}
     if(now-lastFull>60000){const full={};ex.full.forEach((s,i)=>{full[i]=s;});await f.D.set(f.D.ref(f.db,'world/full'),full);lastFull=now;}
     tx.textContent='HOST online ✓ '+ex.pub.length+' bots · '+new Date().toLocaleTimeString()+' · keep this tab open';bar.style.background='#1e8449';
    }catch(e){tx.textContent='HOST error: '+(e.code||e.message);bar.style.background='#c0392b';}
@@ -5514,12 +5568,18 @@ const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": fals
  function syncMatches(lm){
   const keyOf=m=>m.A.name+'|'+m.B.name,want=new Set(lm.map(x=>x.a+'|'+x.b));
   for(const x of lm){const k=x.a+'|'+x.b+'|'+x.w;if(seen.has(k))continue;seen.add(k);if(seen.size>300)seen.clear();
-   const a=world.bots.find(y=>y.name===x.a),b=world.bots.find(y=>y.name===x.b);
-   if(!a||!b||a===b||a===popp||b===popp||a.stu||b.stu)continue;
-   a.inMatch=b.inMatch=false;
-   const m=world.startMatch(a,b);m.wall=x.w;
-   const st=Math.min(Math.floor((Date.now()-x.w)/50),7000);for(let i=0;i<st&&!m.over;i++)m.step(1/20);
-   if(m.over){const i=world.matches.indexOf(m);if(i>=0)world.matches.splice(i,1);}}
+   (async()=>{
+    const a=world.bots.find(y=>y.name===x.a),b=world.bots.find(y=>y.name===x.b);
+    if(!a||!b||a===b||a===popp||b===popp||a.stu||b.stu)return;
+    let snap=null;try{if(x.k)snap=await j('/world/ms/'+encodeURIComponent(x.k));}catch(e){}
+    if(world.matches.some(m=>m.A===a&&m.B===a))return;
+    a.inMatch=b.inMatch=false;
+    const m=world.startMatch(a,b);m.wall=x.w;let ex=false;
+    try{if(snap&&snap.s)ex=__restoreMatch(m,snap.s);}catch(e){}
+    const st=ex?Math.min(Math.floor((Date.now()-snap.sv)/50),7000):Math.min(Math.floor((Date.now()-x.w)/50),7000);
+    for(let i=0;i<st&&!m.over;i++)m.step(1/20);
+    if(m.over){const i=world.matches.indexOf(m);if(i>=0)world.matches.splice(i,1);}
+   })();}
   for(const m of world.matches.slice()){if(!m.wall||m===wm||m.ch||m.A===popp||m.B===popp)continue;
    if(!want.has(keyOf(m))){const i=world.matches.indexOf(m);if(i>=0)world.matches.splice(i,1);m.A.inMatch=m.B.inMatch=false;}}
  }
