@@ -4734,10 +4734,11 @@ const DAILYPOOL=[
  {id:'ds5',n:'Gold & Magic',eur:1.99,give:{chests:['magic'],gold:5000}},
  {id:'ds6',n:'Super Deal',eur:4.99,give:{chests:['super'],gems:200}}];
 const ARENAPACK={id:'ap',n:'Arena Pack',eur:4.99};
+const NAMECHG={id:'nm',n:'Name Change',eur:0.99,give:{nameChange:1}};
 const arenaGive=ar=>({chests:['magic'],gems:300,gold:2000+500*Math.min(12,Math.max(0,ar|0))});
-const CAT={};GEMPACKS.concat(DAILYPOOL,[ARENAPACK]).forEach(x=>CAT[x.id]=x);
+const CAT={};GEMPACKS.concat(DAILYPOOL,[ARENAPACK,NAMECHG]).forEach(x=>CAT[x.id]=x);
 function giveOf(id,ar){const c=CAT[id];if(!c)return null;return id==='ap'?arenaGive(ar):c.give;}
-function giveText(g){const p=[];if(!g)return'';(g.chests||[]).forEach(t=>p.push((CHESTS[t]?CHESTS[t].n:t)));if(g.gems)p.push(fmt(g.gems)+' '+gemI);if(g.gold)p.push(fmt(g.gold)+' '+goldI);(g.cards||[]).forEach(c=>p.push(c.n+'× '+(CARDS[c.id]?CARDS[c.id].name:c.id)));return p.join(' + ');}
+function giveText(g){const p=[];if(!g)return'';(g.chests||[]).forEach(t=>p.push((CHESTS[t]?CHESTS[t].n:t)));if(g.gems)p.push(fmt(g.gems)+' '+gemI);if(g.gold)p.push(fmt(g.gold)+' '+goldI);if(g.nameChange)p.push('✏️ Name change');(g.cards||[]).forEach(c=>p.push(c.n+'× '+(CARDS[c.id]?CARDS[c.id].name:c.id)));return p.join(' + ');}
 
 // ---------- Gem prices (Clash Royale style, scaled by arena) ----------
 const CHBASE={silver:25,gold:75,giant:210,magic:320,super:1600};
@@ -4776,6 +4777,7 @@ function shopHTML(){const d=daily(),ar=d.ar,u=KK.user;
  h+=`<div class="sect">📦 Treasure chests <span class="chip">open instantly</span></div><div class="shg g3">${['silver','gold','giant','magic','super'].map(t=>chestTile(t,ar)).join('')}</div>`;
  h+=`<div class="sect">${goldI} Gold</div><div class="shg g3">${GOLDPACKS.map(([g,c],i)=>`<div class="sht"><div class="big">${goldI}</div><div>${fmt(g)}</div><button class="btn green" data-act="shGold" data-i="${i}">${gemI} ${fmt(c)}</button></div>`).join('')}</div>`;
  h+=`<div class="sect">${gemI} Gems <span class="chip">real money</span></div><div class="shg g3">${GEMPACKS.map(x=>moneyTile(x)).join('')}</div>`;
+ h+=`<div class="sect">✏️ Name <span class="chip">real money</span></div><div class="shg" style="grid-template-columns:1fr"><div class="sht"><div class="big">✏️</div><div>Name change</div><div class="sm">${(S.nameTok|0)>0?'You have '+(S.nameTok|0)+' name change(s) – use it in your account menu (tap your avatar).':'Change your player name once'}</div><button class="btn" data-act="shPay" data-id="nm">${eur(NAMECHG.eur)}</button></div></div>`;
  h+=`<div class="sect">📜 My orders</div><div id="myOrders" class="stat" style="text-align:left">${u?'Loading…':'Sign in to see your orders.'}</div>
  <div class="stat">Payment via PayPal. After your payment the admin checks it and your items are added to your account automatically (usually within a few hours).</div>`;
  return h;}
@@ -4817,7 +4819,7 @@ async function claim(){if(claiming||!KK.user||!KK.F||typeof S==='undefined')retu
   const got=[];s.forEach(c=>{got.push([c.key,c.val()]);});S.claimed=S.claimed||[];let lines=[],changed=false;
   for(const[k,g]of got){
    if(!S.claimed.includes(k)){
-    if(g.gems)S.gems=(S.gems|0)+(+g.gems|0);if(g.gold)S.gold+=(+g.gold|0);
+    if(g.gems)S.gems=(S.gems|0)+(+g.gems|0);if(g.gold)S.gold+=(+g.gold|0);if(g.nameChange)S.nameTok=(S.nameTok|0)+(+g.nameChange|0);
     (g.cards||[]).forEach(c=>{const d=S.cards[c.id];if(d){const nw=!d.own;d.own=true;d.copies+=nw?c.n-1:c.n;}});
     let opened=0;(g.chests||[]).forEach(t=>{if(!CHESTS[t])return;const i=S.chests.findIndex(x=>!x);if(i>=0)S.chests[i]={type:t,ready:true};else{openChest(S,t);opened++;}});
     S.claimed.push(k);S.claimed=S.claimed.slice(-60);lines.push(esc(g.label||'Delivery')+': '+esc(giveText(g))+(opened?' (chests opened – slots were full)':''));changed=true;save();}
@@ -4838,7 +4840,7 @@ function ordHTML(){
  const pend=OR.orders.filter(o=>o.status==='pending'),done=OR.orders.filter(o=>o.status!=='pending').slice(0,10);
  const row=o=>`<div class="ordrow">${o.status==='pending'?'⏳':o.status==='done'?'✅':'❌'} <b>${esc(o.name)}</b> · ${esc(o.label)} · <b>${eur(o.eur)}</b> · <span style="opacity:.7">${new Date(o.t).toLocaleString()}</span><br><span style="opacity:.8">Code <b>${esc(o.k)}</b> · gets: ${esc(giveText(giveOf(o.item,o.ar))||'?')}</span>${o.status==='pending'?`<br><button class="btn green" data-act="ordGrant" data-u="${esc(o.uid)}" data-k="${esc(o.k)}">✅ Payment received – deliver</button><button class="btn red" data-act="ordRej" data-u="${esc(o.uid)}" data-k="${esc(o.k)}">✖ Reject</button>`:''}</div>`;
  const opts=OR.players.map(p=>`<option value="${esc(p.uid)}">${esc(p.name)} (${p.trophies|0}🏆)</option>`).join('');
- const items=GEMPACKS.concat([ARENAPACK],DAILYPOOL).map(x=>`<option value="${x.id}">${esc(x.n)} – ${eur(x.eur)}</option>`).join('');
+ const items=GEMPACKS.concat([ARENAPACK,NAMECHG],DAILYPOOL).map(x=>`<option value="${x.id}">${esc(x.n)} – ${eur(x.eur)}</option>`).join('');
  return`<div class="sect">💰 Orders & delivery</div>${OR.msg?`<div class="stat" style="margin:0 0 6px">${esc(OR.msg)}</div>`:''}
  <button class="btn blue" style="width:100%;margin-bottom:8px" data-act="ordLoad">↻ Load orders & players</button>
  <div class="stat" style="text-align:left;margin:0"><b>Pending (${pend.length})</b></div>${pend.map(row).join('')||'<div class="stat">No pending orders.</div>'}
@@ -4865,8 +4867,25 @@ ACT.mgAdd=async function(){if(!adm())return toast('🔒 Admin only');const uid=(
  if(!uid)return toast('Choose a player');const pl=OR.players.find(p=>p.uid===uid);
  let g=item?mkGrant(item,pl&&pl.trophies?arenaFor(pl.trophies).i:0,CAT[item].n):{t:Date.now(),label:'Admin delivery'};
  if(gems>0)g.gems=(g.gems||0)+Math.min(gems,1e6);if(gold>0)g.gold=(g.gold||0)+Math.min(gold,1e8);if(ch)g.chests=(g.chests||[]).concat([ch]);
- if(!g.gems&&!g.gold&&!(g.chests&&g.chests.length))return toast('Nothing to add');
+ if(!g.gems&&!g.gold&&!g.nameChange&&!(g.chests&&g.chests.length))return toast('Nothing to add');
  try{await KK.F.D.push(KK.F.D.ref(KK.F.db,'grants/'+uid),g);OR.msg='✅ Added to '+(pl?pl.name:uid)+': '+giveText(g);}catch(e){OR.msg='⚠️ '+(e.code||e.message);}paint();};
+
+// ---------- Paid name change · no sign-out for players ----------
+const nsty=document.createElement('style');nsty.textContent='body:not(.admin) [data-act="accLogout"]{display:none!important}';document.head.appendChild(nsty);
+const lo=ACT.accLogout;ACT.accLogout=function(){if(!adm())return toast('🔒 Not available');return lo.apply(this,arguments);};
+const ps=ACT.plSave;
+ACT.plSave=function(el){
+ if(!KK.user||adm())return ps.apply(this,arguments);          // guests and admin: free
+ const inp=$('#plName'),n=((inp&&inp.value)||'').replace(/[<>&"]/g,'').trim().slice(0,16);
+ if(n===S.name)return toast('That is already your name');
+ if(!((S.nameTok|0)>0))return ACT.shPay({dataset:{id:'nm'}});  // no token -> buy one
+ if(n.length<2)return toast('Name too short');
+ if(world.bots.some(b=>b.name.toLowerCase()===n.toLowerCase()))return toast('Name already taken');
+ S.nameTok=(S.nameTok|0)-1;ps.apply(this,arguments);save();};
+const ao=ACT.accOpen;
+ACT.accOpen=function(){const r=ao.apply(this,arguments);
+ if(KK.user&&!adm()){const b=document.querySelector('#modal [data-act="plSave"]');if(b)b.textContent=(S.nameTok|0)>0?'✏️ Change name (1 paid change)':'✏️ Change name · '+eur(NAMECHG.eur);}
+ return r;};
 
 // ---------- Tab rendering ----------
 const rt=renderTab;
@@ -4876,6 +4895,244 @@ renderTab=function(){
  if(tab==='admin'&&adm()){const c=$('#content');if(c&&!$('#kkOrders')){c.insertAdjacentHTML('beforeend','<div id="kkOrders"></div>');paint();if(!OR.at){OR.at=1;setTimeout(()=>ACT.ordLoad(),300);}}}
  return r;};
 lastHTML={};renderTab();
+})();
+
+// === PATCH: Clans 2.0 (create/edit settings, types, roles, requests, invites, search) + new top bar ===
+(function(){
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clean=t=>String(t||'').replace(/[<>&"]/g,'').trim();
+const bk=b=>'b:'+b.name,botOf=k=>world.bots.find(b=>bk(b)===k);
+const byId=id=>S.clans.find(c=>c.id===id),my=()=>S.clans.find(c=>c.mem.some(m=>m.k==='me'));
+const inf=k=>{if(k==='me')return{name:S.name,av:'👑',tr:S.trophies,on:true,me:1};const b=botOf(k);return b?{name:b.name,av:b.av,tr:b.trophies,on:b.online,stu:b.stu}:{name:'?',av:'👤',tr:0,on:false};};
+const ct=c=>c.mem.reduce((s,m)=>s+inf(m.k).tr,0);
+const dayN=()=>{const d=new Date(Date.now());return Math.floor((Date.now()-d.getTimezoneOffset()*6e4)/864e5);};
+const W=()=>{const w=S.cw;return w&&w.p&&w.d===dayN()?w:{p:{},d:dayN()};};
+const cp=c=>{const r=W().p[c.id];return r?r.t:0;};
+const pts=(c,k)=>{const r=W().p[c.id];return(r&&r.m&&r.m[k])||0;};
+const redraw=()=>{save();lastHTML.tab='';renderTab();};
+const lg=(c,txt)=>{c.log=c.log||[];c.log.unshift({t:Date.now(),txt});c.log.length=Math.min(c.log.length,25);};
+function h32(s){let h=2166136261;for(const ch of s)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;return h;}
+
+// ---------- Data ----------
+const TYPES={open:['🔓','Open','Anyone who meets the trophy requirement can join right away.'],request:['✉️','Request to join','Players send a request and you accept or decline.'],closed:['🔒','Closed','Nobody can join on their own – only players you invite.']};
+const LOCS=[['INT','🌍','International'],['DE','🇩🇪','Germany'],['AT','🇦🇹','Austria'],['CH','🇨🇭','Switzerland'],['TR','🇹🇷','Turkey'],['US','🇺🇸','USA'],['GB','🇬🇧','United Kingdom'],['FR','🇫🇷','France'],['ES','🇪🇸','Spain'],['BR','🇧🇷','Brazil']];
+const COLS=[['#5a48c8','#2a1f70'],['#e05050','#6e1616'],['#f0a020','#7a4a05'],['#3fb55a','#165a28'],['#2f9fe0','#12467a'],['#c04fd8','#58176e'],['#e0558f','#6e1a3e'],['#6a7488','#262c3c']];
+const BADGES=['🛡️','⚔️','🐉','🔥','❄️','⚡','🦅','🐺','👑','💎','🌙','☠️','🦁','🐻','🦂','🐍','🌲','🏰','🚀','🎯','🍀','⭐','🌋','🦄'];
+const DESCS=['Friendly clan – donations welcome!','Pushing trophies together.','Clan wars every day 💪','Chill players only.','Active & helpful members.','Come for the cards, stay for the fun.','Competitive but fair.','All levels welcome.'];
+const ROLES=['','el','co'];
+const loc=id=>LOCS.find(l=>l[0]===id)||LOCS[0];
+const grad=i=>{const c=COLS[i]||COLS[0];return`linear-gradient(${c[0]},${c[1]})`;};
+function cf(c){if(c.cfg)return c.cfg;const h=h32(c.name+'|'+c.id),r=h%10;
+ return{desc:DESCS[h%DESCS.length],type:r<7?'open':r<9?'request':'closed',max:50,loc:LOCS[(h>>>3)%LOCS.length][0],col:(h>>>5)%COLS.length,roles:{},rq:[],inv:{},seen:null,derived:true};}
+function ensure(c){if(!c.cfg){c.cfg=Object.assign({},cf(c),{roles:{},rq:[],inv:{},seen:c.mem.map(m=>m.k),derived:false});}
+ c.cfg.roles=c.cfg.roles||{};c.cfg.rq=c.cfg.rq||[];c.cfg.inv=c.cfg.inv||{};return c.cfg;}
+const roleOf=(c,k)=>{const f=cf(c);return k===c.lead?'👑 Leader':f.roles&&f.roles[k]==='co'?'⭐ Co-leader':f.roles&&f.roles[k]==='el'?'🔹 Elder':'Member';};
+const roleRank=(c,k)=>k===c.lead?3:(cf(c).roles||{})[k]==='co'?2:(cf(c).roles||{})[k]==='el'?1:0;
+
+// ---------- Styles ----------
+const css=document.createElement('style');
+css.textContent=`
+#top{display:block;padding:10px 12px 9px;background:linear-gradient(#37298f,#251b70);border-bottom:0;box-shadow:0 4px 14px #0008;position:relative;z-index:2}
+#top .hrow{display:flex;align-items:center;gap:11px}
+#top .av{width:56px;height:56px;border-radius:50%;padding:3px;background:conic-gradient(#ffd75e var(--p,0%),#ffffff26 0);border:0;display:flex;align-items:center;justify-content:center;flex:none;font-size:inherit;box-shadow:0 3px 8px #0006}
+#top .av .in{width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 35% 25%,#5b9bff,#1c2f8c 75%);border:2px solid #0005;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+#top .av .in small{font-size:8px;font-weight:900;letter-spacing:1.5px;opacity:.8}
+#top .av .in b{font-size:21px;font-weight:900;text-shadow:0 2px 0 #0008}
+#top .nm .pn{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top .nm .cl{font-size:11px;font-weight:800;opacity:.85;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top .nm .xp{height:8px;margin-top:5px;position:relative}
+#top .nm .xp i{background:linear-gradient(#8fe0ff,#2a9cf0)}
+#top .nm .xt{font-size:9px;font-weight:800;opacity:.7;margin-top:2px}
+#top .mt{width:34px;height:34px;border-radius:50%;background:#0004;border:1px solid #fff2;display:flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer;flex:none}
+#top .hres{display:flex;gap:7px;margin-top:9px}
+#top .c3{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0005;border:1px solid #ffffff22;border-radius:999px;padding:5px 8px;font-size:14px;font-weight:900;white-space:nowrap;min-width:0;box-shadow:inset 0 2px 5px #0006}
+#top .c3.tr{border-color:#c9a6ff66}#top .c3.gd{border-color:#ffd75e77;color:#ffe48a;cursor:pointer}#top .c3.gm{border-color:#8fd8ff77;color:#bff1ff;cursor:pointer}
+#top .c3 i{font-style:normal;background:#3fb55a;color:#fff;border-radius:50%;width:17px;height:17px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:1;box-shadow:0 1px 0 #0006}
+.fm label{display:block;font-size:12px;font-weight:900;margin:9px 0 4px;color:#ffd75e}
+.fm input[type=text],.fm input[type=number],.fm textarea,.fm select{width:100%;padding:9px;border-radius:10px;border:0;font:800 14px inherit;font-family:inherit;user-select:text;-webkit-user-select:text}
+.fm textarea{resize:none;height:56px}
+.bdg{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}.bdg div{font-size:21px;text-align:center;padding:3px 0;border-radius:8px;background:#0004;border:2px solid transparent;cursor:pointer}.bdg div.sel{border-color:#ffd75e;background:#ffd75e33}
+.sw{display:flex;gap:7px;flex-wrap:wrap}.sw div{width:30px;height:30px;border-radius:50%;border:3px solid transparent;cursor:pointer}.sw div.sel{border-color:#fff}
+.tp{display:flex;gap:6px}.tp div{flex:1;text-align:center;padding:7px 2px;border-radius:10px;background:#0004;border:2px solid transparent;font-size:11px;font-weight:900;cursor:pointer;line-height:1.25}.tp div.sel{border-color:#ffd75e;background:#ffd75e22}
+.fmh{font-size:11px;opacity:.8;margin-top:4px;min-height:28px}
+.cbn{border-radius:18px;padding:14px;text-align:center;border:3px solid #fff5;box-shadow:0 6px 18px #0008,inset 0 0 40px #0004;margin-bottom:10px}
+.cbn .bg{font-size:44px;line-height:1.1}.cbn .nn{font-size:22px;font-weight:900;text-shadow:0 3px 0 #0008}.cbn .ss{font-size:12px;opacity:.92;text-shadow:0 1px 0 #0008;margin-top:3px}
+.tg{display:inline-block;background:#0006;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:900;margin:2px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}.kv div{background:#0004;border-radius:10px;padding:6px 8px;font-size:12px;font-weight:800}.kv small{display:block;opacity:.7;font-size:10px}
+.mg .row{margin-bottom:5px}.mg .btn.mini{padding:4px 7px;font-size:12px}`;
+document.head.appendChild(css);
+
+// ---------- New top bar (no crown) ----------
+renderTop=function(){
+ const c=my(),need=S.lvl>=13?0:XPT[S.lvl-1],pc=S.lvl>=13?100:Math.min(100,S.xp/need*100);
+ setHTML($('#top'),`<div class="hrow"><div class="av" style="--p:${pc.toFixed(1)}%"><div class="in"><small>LEVEL</small><b>${S.lvl}</b></div></div>
+ <div class="nm" style="flex:1;min-width:0"><b class="pn">${esc(S.name)}</b><div class="cl">${c?c.badge+' '+esc(c.name):'No clan yet'}</div><div class="xp"><i style="width:${pc.toFixed(1)}%"></i></div><div class="xt">${S.lvl>=13?'MAX LEVEL':'XP '+Math.floor(S.xp)+' / '+need}</div></div>
+ <div class="mt" data-act="mute">${S.mute?'🔇':'🔊'}</div></div>
+ <div class="hres"><div class="c3 tr">🏆 ${S.trophies}</div><div class="c3 gd" data-act="tab" data-t="shop">🪙 ${Number(S.gold).toLocaleString('en-US')}<i>+</i></div><div class="c3 gm" data-act="tab" data-t="shop">💎 ${S.gems|0}<i>+</i></div></div>`,'top');};
+
+// ---------- Create / edit form ----------
+let FS={};
+function formHTML(c,act,title){
+ const v=c?cf(c):{desc:'',type:'open',max:50,loc:'INT',col:0};const name=c?c.name:'',req=c?c.req:0,badge=c?c.badge:BADGES[0];
+ FS={type:v.type,col:v.col,badge};
+ return`<h2>${title}</h2><div class="fm" style="max-height:68vh;overflow:auto;padding-right:2px">
+ <div id="fmPrev" class="cbn" style="background:${grad(v.col)};padding:10px;margin-bottom:6px"><div class="bg" id="fmPB">${badge}</div><div class="nn" id="fmPN">${esc(name)||'Clan name'}</div></div>
+ <label>Clan name (3–16 characters)</label><input id="clName" type="text" maxlength="16" value="${esc(name)}" placeholder="Clan name">
+ <label>Description</label><textarea id="clDesc" maxlength="120" placeholder="Tell players what your clan is about…">${esc(v.desc)}</textarea>
+ <label>Badge</label><div class="bdg">${BADGES.map(b=>`<div class="${b===badge?'sel':''}" data-act="fmBadge" data-v="${b}">${b}</div>`).join('')}</div><input id="clBadge" type="hidden" value="${badge}">
+ <label>Banner color</label><div class="sw">${COLS.map((x,i)=>`<div class="${i===v.col?'sel':''}" data-act="fmCol" data-v="${i}" style="background:${grad(i)}"></div>`).join('')}</div>
+ <label>Clan type</label><div class="tp">${Object.entries(TYPES).map(([k,t])=>`<div class="${k===v.type?'sel':''}" data-act="fmType" data-v="${k}">${t[0]}<br>${t[1]}</div>`).join('')}</div><div class="fmh" id="fmHint">${TYPES[v.type][2]}</div>
+ <label>Location</label><select id="clLoc">${LOCS.map(l=>`<option value="${l[0]}" ${l[0]===v.loc?'selected':''}>${l[1]} ${l[2]}</option>`).join('')}</select>
+ <label>Required trophies to join</label><input id="clReq" type="number" min="0" max="9999" value="${req}">
+ <label>Max. members: <span id="clMaxV">${v.max}</span></label><input id="clMax" type="range" min="10" max="50" step="5" value="${v.max}" style="width:100%">
+ </div><button class="btn green" style="width:100%;margin-top:10px" data-act="${act}">${c?'💾 Save':'🛡️ Create clan'}</button><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`;}
+function readForm(){const mx=Math.max(10,Math.min(50,Math.round((+$('#clMax').value||50)/5)*5));
+ return{desc:clean($('#clDesc').value).slice(0,120),type:FS.type,max:mx,loc:$('#clLoc').value,col:FS.col};}
+document.addEventListener('input',e=>{const id=e.target.id;
+ if(id==='clMax'){const s=$('#clMaxV');if(s)s.textContent=e.target.value;}
+ if(id==='clName'){const s=$('#fmPN');if(s)s.textContent=clean(e.target.value)||'Clan name';}
+ if(id==='fdQ'){FD.q=e.target.value;fdPaint();}});
+document.addEventListener('change',e=>{const id=e.target.id;if(id==='fdLoc'){FD.loc=e.target.value;fdPaint();}if(id==='fdSort'){FD.sort=e.target.value;fdPaint();}if(id==='fdJoin'){FD.join=e.target.checked;fdPaint();}});
+const pick1=(el,cls)=>{el.parentNode.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');};
+Object.assign(ACT,{
+ fmBadge(el){pick1(el);FS.badge=el.dataset.v;$('#clBadge').value=FS.badge;$('#fmPB').textContent=FS.badge;},
+ fmCol(el){pick1(el);FS.col=+el.dataset.v;$('#fmPrev').style.background=grad(FS.col);},
+ fmType(el){pick1(el);FS.type=el.dataset.v;$('#fmHint').textContent=TYPES[FS.type][2];}});
+
+const cc0=ACT.clanCreate,j0=ACT.clanJoin,close0=ACT.clanClose;
+ACT.clanNew=function(){if(my())return;showModal(formHTML(null,'clanCreate','Create clan'));};
+ACT.clanCreate=function(){const n=S.clans.length;const f=readForm();cc0.apply(this,arguments);
+ if(S.clans.length>n){const c=my();if(c&&c.lead==='me'){c.cfg={desc:f.desc,type:f.type,max:f.max,loc:f.loc,col:f.col,roles:{},rq:[],inv:{},seen:c.mem.map(m=>m.k)};redraw();}}};
+ACT.clanSet=function(){const c=my();if(!c||c.lead!=='me')return;showModal(formHTML(c,'clanSetSave','⚙️ Clan settings'));};
+ACT.clanSetSave=function(){const c=my();if(!c||c.lead!=='me')return;
+ const n=clean($('#clName').value).slice(0,16),req=Math.max(0,Math.min(9999,Math.floor(+$('#clReq').value)||0)),f=readForm();
+ if(n.length<3)return toast('Name too short');if(S.clans.some(x=>x!==c&&x.name.toLowerCase()===n.toLowerCase()))return toast('Name already taken');
+ if(f.max<c.mem.length)return toast('You already have '+c.mem.length+' members');
+ c.name=n;c.badge=FS.badge||c.badge;c.req=req;const g=ensure(c);Object.assign(g,f);g.seen=c.mem.map(m=>m.k);lg(c,'⚙️ Settings updated');closeModal();redraw();toast('✅ Clan settings saved');};
+ACT.clanClose=function(){FD.open=false;return close0.apply(this,arguments);};
+
+// ---------- Views ----------
+function banner(c){const f=cf(c),l=loc(f.loc),t=TYPES[f.type];
+ return`<div class="cbn" data-kk="1" style="background:${grad(f.col)}"><div class="bg">${c.badge}</div><div class="nn">${esc(c.name)}</div><div class="ss">${l[1]} ${l[2]} · ${t[0]} ${t[1]}</div>${f.desc?`<div class="ss" style="margin-top:6px;font-style:italic">“${esc(f.desc)}”</div>`:''}<div class="ss" style="margin-top:6px">${c.mem.length}/${f.max} Members · 🏆 ${ct(c)} · from ${c.req} 🏆</div></div>`;}
+const mrow=(c,m,ctl)=>{const i=inf(m.k),f=cf(c);
+ return`<div class="row ${i.me?'me':''}" style="cursor:default"><div class="ra">${i.av}</div><div style="flex:1;min-width:0"><div class="rn">${esc(i.name)}</div><span class="rs">${i.stu?'🎓 Student':roleOf(c,m.k)} · ${i.on?'<span class="dot"></span>online':'<span class="dot off"></span>offline'}</span></div><div class="rt">🏆 ${i.tr}</div>${ctl||''}</div>`;};
+function mgrHTML(c){const f=cf(c),lead=c.lead==='me',h=[];
+ const l=loc(f.loc),t=TYPES[f.type];
+ h.push(`<div class="kv"><div><small>Type</small>${t[0]} ${t[1]}</div><div><small>Location</small>${l[1]} ${l[2]}</div><div><small>Required trophies</small>🏆 ${c.req}</div><div><small>Members</small>${c.mem.length} / ${f.max}</div><div><small>Clan points today</small>⭐ ${cp(c)}</div><div><small>Leader</small>${esc(inf(c.lead).name)}</div></div>`);
+ if(lead)h.push(`<div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn blue" style="flex:1" data-act="clanSet">⚙️ Settings</button><button class="btn green" style="flex:1" data-act="clanInvList">✉️ Invite</button></div>`);
+ const rq=lead?(ensure(c).rq||[]).filter(r=>botOf(r.k)):[];
+ if(lead&&f.type==='request')h.push(`<div class="sect">📨 Join requests (${rq.length})</div>`+(rq.map(r=>{const i=inf(r.k);return`<div class="row" style="cursor:default"><div class="ra">${i.av}</div><div style="flex:1;min-width:0"><div class="rn">${esc(i.name)}</div><span class="rs">🏆 ${i.tr}</span></div><button class="btn green mini" data-act="clanRqOk" data-k="${r.k}">✅</button><button class="btn red mini" data-act="clanRqNo" data-k="${r.k}">✖</button></div>`;}).join('')||'<div class="stat">No requests right now. They arrive over time.</div>'));
+ const mems=c.mem.slice().sort((a,b)=>roleRank(c,b.k)-roleRank(c,a.k)||inf(b.k).tr-inf(a.k).tr);
+ h.push(`<div class="sect">👥 Members & roles</div>`+mems.map(m=>{const i=inf(m.k);let ctl='';
+  if(!i.me&&i.on)ctl+=`<button class="btn blue mini" data-act="clanFriend" data-k="${m.k}">⚔️</button>`;
+  if(lead&&!i.me&&!i.stu&&m.k!==c.lead)ctl+=`<button class="btn blue mini" data-act="clanRole" data-k="${m.k}" data-d="1">⬆️</button><button class="btn mini" data-act="clanRole" data-k="${m.k}" data-d="-1">⬇️</button><button class="btn mini" data-act="clanLeadAsk" data-k="${m.k}">👑</button><button class="btn red mini" data-act="clanKick" data-c="${c.id}" data-k="${m.k}">🥾</button>`;
+  return mrow(c,m,ctl);}).join(''));
+ h.push(`<div class="stat" style="text-align:left">⬆️ promote · ⬇️ demote · 👑 make leader · 🥾 kick${lead?'':' (leader only)'}</div>`);
+ h.push(lead?`<button class="btn red" style="width:100%;margin-top:6px" data-act="clanDisbandAsk">🗑 Disband clan</button>`:'');
+ h.push(`<button class="btn" style="width:100%;margin-top:8px" data-act="clanLeaveAsk">Leave clan</button>`);
+ return`<div class="mg">${h.join('')}</div>`;}
+
+const r0=clanUI.render;
+clanUI.render=function(){const c=my();r0.apply(this,arguments);const ct_=$('#content');if(!ct_)return;
+ if(!c){if(!ct_.querySelector('#kkFindBtn')){const b=ct_.querySelector('[data-act="clanNew"]');if(b)b.insertAdjacentHTML('beforebegin','<button id="kkFindBtn" class="btn blue big" style="width:100%;margin-bottom:8px" data-act="clanFind">🔎 Find a clan</button>');}return;}
+ const a=ct_.querySelector('.arena');if(a&&!a.dataset.kk)a.outerHTML=banner(c);
+ const first=ct_.querySelector('[data-act="clanSub"]');if(!first)return;const bar=first.parentNode;
+ if(!bar.querySelector('[data-m="mgr"]'))bar.insertAdjacentHTML('beforeend','<button class="btn blue" style="flex:1;padding:8px 2px;font-size:12px" data-act="clanSub" data-m="mgr">⚙️ Clan</button>');
+ bar.querySelectorAll('[data-m]').forEach(b=>{b.style.fontSize='11px';if(S.cm==='mgr')b.className='btn '+(b.dataset.m==='mgr'?'green':'blue');});
+ if(S.cm==='mgr'){let box=ct_.querySelector('#kkMgr');
+  if(!box){while(bar.nextSibling)bar.parentNode.removeChild(bar.nextSibling);box=document.createElement('div');box.id='kkMgr';bar.parentNode.appendChild(box);}
+  const h=mgrHTML(c);if(box.dataset.m!==h){box.dataset.m=h;box.innerHTML=h;}}};
+
+// ---------- Leader actions ----------
+Object.assign(ACT,{
+ clanRole(el){const c=my();if(!c||c.lead!=='me')return;const k=el.dataset.k,g=ensure(c);let i=ROLES.indexOf(g.roles[k]||'');i=Math.max(0,Math.min(2,i+(+el.dataset.d)));if(ROLES[i])g.roles[k]=ROLES[i];else delete g.roles[k];lg(c,'🔹 '+inf(k).name+' is now '+roleOf(c,k).replace(/^\S+ /,''));redraw();},
+ clanLeadAsk(el){const c=my();if(!c||c.lead!=='me')return;const k=el.dataset.k;showModal(`<h2>👑 Make leader?</h2><div class="stat" style="font-size:14px;margin:8px 0">${esc(inf(k).name)} becomes the new leader. You become Co-leader.</div><button class="btn green" style="width:100%" data-act="clanLeadYes" data-k="${k}">Yes, hand over</button><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`);},
+ clanLeadYes(el){const c=my();if(!c||c.lead!=='me')return;const k=el.dataset.k;if(!c.mem.some(m=>m.k===k))return;const g=ensure(c);delete g.roles[k];g.roles.me='co';c.lead=k;lg(c,'👑 '+inf(k).name+' is the new leader');closeModal();redraw();toast('👑 Leadership handed over');},
+ clanDisbandAsk(){showModal(`<h2>🗑 Disband clan?</h2><div class="stat" style="font-size:14px;margin:8px 0">All members leave and the clan is deleted. This can’t be undone.</div><button class="btn red" style="width:100%" data-act="clanDisbandYes">Disband</button><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Cancel</button>`);},
+ clanDisbandYes(){const c=my();if(!c||c.lead!=='me')return;S.clans.splice(S.clans.indexOf(c),1);S.cm='don';S.cf='all';closeModal();redraw();toast('Clan disbanded');},
+ clanRqOk(el){const c=my();if(!c||c.lead!=='me')return;const g=ensure(c),k=el.dataset.k,b=botOf(k);g.rq=g.rq.filter(r=>r.k!==k);
+  if(!b||S.clans.some(x=>x.mem.some(m=>m.k===k)))return redraw();if(c.mem.length>=g.max)return toast('Clan is full');
+  c.mem.push({k,t:Date.now()});g.seen.push(k);if(b.trophies<c.req)b.trophies=c.req;lg(c,'✅ '+b.name+' joined');redraw();toast('✅ '+b.name+' joined');},
+ clanRqNo(el){const c=my();if(!c||c.lead!=='me')return;const g=ensure(c);g.rq=g.rq.filter(r=>r.k!==el.dataset.k);redraw();},
+ clanInvList(){const c=my();if(!c||c.lead!=='me')return;const g=ensure(c);
+  const l=world.bots.filter(b=>!b.stu&&!S.clans.some(x=>x.mem.some(m=>m.k===bk(b)))&&!c.ban.includes(bk(b))&&b.trophies>=c.req).sort((a,b)=>b.trophies-a.trophies).slice(0,30);
+  showModal(`<h2>✉️ Invite players</h2><div class="stat" style="margin:0 0 6px">Players without a clan who meet your trophy requirement (${c.req} 🏆).</div><div style="max-height:52vh;overflow:auto">${l.map(b=>{const cd=Date.now()-(g.inv[bk(b)]||0)<18e5;return`<div class="row" style="cursor:default"><div class="ra">${b.av}</div><div style="flex:1;min-width:0"><div class="rn">${esc(b.name)}</div><span class="rs">${b.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline'} · 🏆 ${b.trophies}</span></div>${cd?'<span class="rs">invited</span>':`<button class="btn green mini" data-act="clanInv" data-k="${bk(b)}">Invite</button>`}</div>`;}).join('')||'<div class="stat">Nobody available right now.</div>'}</div><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);},
+ clanInv(el){const c=my();if(!c||c.lead!=='me')return;const g=ensure(c),k=el.dataset.k,b=botOf(k);if(!b)return;
+  if(c.mem.length>=g.max)return toast('Clan is full');g.inv[k]=Date.now();
+  const p=Math.max(.3,Math.min(.9,.35+.45*(b.act||.5)+(b.trophies>=c.req*1.2?.1:0)));
+  if(Math.random()<p){c.mem.push({k,t:Date.now()});g.seen.push(k);lg(c,'✉️ '+b.name+' accepted the invite');toast('✅ '+b.name+' joined your clan!');}else toast('❌ '+b.name+' declined');
+  redraw();ACT.clanInvList();}});
+
+// ---------- Join (type aware) + requests to other clans ----------
+ACT.clanJoin=function(el){const c=byId(+(el&&el.dataset.c));
+ if(c&&!my()){const f=cf(c);
+  if(f.type==='closed')return toast('🔒 This clan is closed');
+  if(c.mem.length>=f.max)return toast('Clan is full');
+  if(c.req>S.trophies||c.ban.includes('me'))return toast('Cannot join');
+  if(f.type==='request'){if(S.jreq&&S.jreq.c)return toast('You already have a pending request');
+   S.jreq={c:c.id,at:Date.now()+8000+Math.random()*17000};save();closeModal();toast('✉️ Request sent to '+c.name);return;}}
+ return j0.apply(this,arguments);};
+setInterval(()=>{const q=S.jreq;if(!q||Date.now()<q.at)return;S.jreq=null;const c=byId(q.c);
+ if(!c||my()){save();return;}const f=cf(c);
+ if(c.mem.length<f.max&&c.req<=S.trophies&&!c.ban.includes('me')&&Math.random()<.85){j0.call(ACT,{dataset:{c:c.id}});toast('✅ '+c.name+' accepted your request!');}
+ else{toast('❌ '+c.name+' declined your request');save();}},2000);
+
+// ---------- Rich clan profile ----------
+ACT.clanView=function(el){const c=byId(+el.dataset.c);if(!c)return;S.cvId=c.id;const mc=my(),f=cf(c),l=loc(f.loc),t=TYPES[f.type];
+ const mems=c.mem.slice().sort((a,b)=>roleRank(c,b.k)-roleRank(c,a.k)||inf(b.k).tr-inf(a.k).tr);
+ let act;
+ if(mc)act=mc===c?'<div class="stat">This is your clan.</div>':'';
+ else if(c.ban.includes('me'))act='<div class="stat">You were kicked from here.</div>';
+ else if(f.type==='closed')act='<div class="stat">🔒 This clan is closed.</div>';
+ else if(c.mem.length>=f.max)act='<div class="stat">Clan is full.</div>';
+ else if(c.req>S.trophies)act=`<div class="stat">You need at least ${c.req} 🏆.</div>`;
+ else if(S.jreq&&S.jreq.c===c.id)act='<div class="stat">⏳ Request pending…</div>';
+ else act=`<button class="btn green" style="width:100%;margin-top:8px" data-act="clanJoin" data-c="${c.id}">${f.type==='request'?'✉️ Request to join':'Join'}</button>`;
+ showModal(`<div class="cbn" style="background:${grad(f.col)};margin-bottom:6px"><div class="bg">${c.badge}</div><div class="nn">${esc(c.name)}</div><div class="ss">${l[1]} ${l[2]} · ${t[0]} ${t[1]}</div>${f.desc?`<div class="ss" style="margin-top:5px;font-style:italic">“${esc(f.desc)}”</div>`:''}</div>
+ <div class="kv"><div><small>Members</small>${c.mem.length} / ${f.max}</div><div><small>Required trophies</small>🏆 ${c.req}</div><div><small>Clan trophies</small>🏆 ${ct(c)}</div><div><small>Clan points today</small>⭐ ${cp(c)}</div></div>
+ <div style="max-height:34vh;overflow:auto">${mems.map(m=>mrow(c,m,'')).join('')}</div>${act}
+ ${FD.open?'<button class="btn blue" style="width:100%;margin-top:8px" data-act="clanFind">🔎 Back to search</button>':''}<button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);};
+
+// ---------- Find a clan ----------
+const FD={q:'',type:'all',join:false,loc:'all',sort:'t',open:false};
+function fdList(){const mc=my();let l=S.clans.slice();
+ if(FD.q)l=l.filter(c=>c.name.toLowerCase().includes(FD.q.toLowerCase()));
+ if(FD.type!=='all')l=l.filter(c=>cf(c).type===FD.type);
+ if(FD.loc!=='all')l=l.filter(c=>cf(c).loc===FD.loc);
+ if(FD.join)l=l.filter(c=>c!==mc&&cf(c).type!=='closed'&&c.mem.length<cf(c).max&&c.req<=S.trophies&&!c.ban.includes('me'));
+ const key={t:ct,m:c=>c.mem.length,p:cp,r:c=>-c.req}[FD.sort]||ct;l.sort((a,b)=>key(b)-key(a));
+ return l.map(c=>{const f=cf(c),lo=loc(f.loc);
+  return`<div class="row ${mc===c?'me':''}" data-act="clanView" data-c="${c.id}"><div class="ra" style="background:${grad(f.col)};border-radius:12px">${c.badge}</div><div style="flex:1;min-width:0"><div class="rn">${esc(c.name)}</div><span class="rs">${TYPES[f.type][0]} ${lo[1]} · ${c.mem.length}/${f.max} · from ${c.req} 🏆${f.desc?'<br>'+esc(f.desc.slice(0,48)):''}</span></div><div class="rt">🏆 ${ct(c)}</div></div>`;}).join('')||'<div class="stat">No clans match your filters.</div>';}
+function fdPaint(){const e=$('#fdList');if(e)e.innerHTML=fdList();}
+ACT.clanFind=function(){FD.open=true;
+ showModal(`<h2>🔎 Find a clan</h2><div class="fm"><input id="fdQ" type="text" placeholder="Search by name…" value="${esc(FD.q)}"><div class="tp" style="margin-top:6px">${[['all','All'],['open','🔓 Open'],['request','✉️ Request'],['closed','🔒 Closed']].map(([k,n])=>`<div class="${FD.type===k?'sel':''}" data-act="fdType" data-v="${k}">${n}</div>`).join('')}</div>
+ <div style="display:flex;gap:6px;margin-top:6px"><select id="fdLoc"><option value="all">🌍 Any location</option>${LOCS.map(l=>`<option value="${l[0]}" ${FD.loc===l[0]?'selected':''}>${l[1]} ${l[2]}</option>`).join('')}</select><select id="fdSort"><option value="t" ${FD.sort==='t'?'selected':''}>Sort: trophies</option><option value="m" ${FD.sort==='m'?'selected':''}>Sort: members</option><option value="p" ${FD.sort==='p'?'selected':''}>Sort: war points</option><option value="r" ${FD.sort==='r'?'selected':''}>Sort: easiest entry</option></select></div>
+ <label style="display:flex;gap:6px;align-items:center;margin:8px 0 4px;color:#fff"><input id="fdJoin" type="checkbox" ${FD.join?'checked':''}> Only clans I can join</label></div>
+ <div id="fdList" style="max-height:44vh;overflow:auto">${fdList()}</div><button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);};
+ACT.fdType=function(el){FD.type=el.dataset.v;ACT.clanFind();};
+
+// ---------- Bar in "Wars & Clans" ----------
+const rt=renderTab;
+renderTab=function(){const r=rt.apply(this,arguments);
+ if(tab==='clan'&&clanUI.folder()==='all'){const c=$('#content'),f=c&&c.querySelector('#clFold');
+  if(f&&!c.querySelector('#kkBar'))f.insertAdjacentHTML('afterend',`<div id="kkBar" style="display:flex;gap:8px;margin-bottom:10px"><button class="btn blue" style="flex:1" data-act="clanFind">🔎 Find a clan</button>${my()?'':'<button class="btn green" style="flex:1" data-act="clanNew">➕ Create clan</button>'}</div>`);}
+ return r;};
+
+// ---------- Rules for player-led clans + simulated requests ----------
+setInterval(()=>{let ch=false;
+ for(const c of S.clans){if(!c.cfg||c.lead!=='me')continue;const g=ensure(c);
+  const seen=new Set(g.seen||c.mem.map(m=>m.k));
+  const fresh=c.mem.filter(m=>m.k!=='me'&&!seen.has(m.k)&&!(botOf(m.k)||{}).stu);
+  if(fresh.length){const bad=new Set(fresh.filter(()=>g.type!=='open'||c.mem.length>g.max).map(m=>m.k));
+   if(bad.size){c.mem=c.mem.filter(m=>!bad.has(m.k));}}
+  while(c.mem.length>g.max){const v=c.mem.slice().reverse().find(m=>m.k!=='me'&&m.k!==c.lead&&!(botOf(m.k)||{}).stu);if(!v)break;c.mem=c.mem.filter(m=>m!==v);}
+  g.seen=c.mem.map(m=>m.k);
+  g.rq=(g.rq||[]).filter(r=>botOf(r.k)&&!S.clans.some(x=>x.mem.some(m=>m.k===r.k))&&Date.now()-r.t<18e5);
+  if(g.type==='request'&&c.mem.length<g.max&&g.rq.length<8&&Math.random()<.05){
+   const el=world.bots.filter(b=>!b.stu&&b.online&&b.trophies>=c.req&&!c.ban.includes(bk(b))&&!S.clans.some(x=>x.mem.some(m=>m.k===bk(b)))&&!g.rq.some(r=>r.k===bk(b)));
+   if(el.length){const b=el[Math.floor(Math.random()*el.length)];g.rq.push({k:bk(b),t:Date.now()});ch=true;}}}
+ if(ch&&tab==='clan'&&$('#modal').classList.contains('hidden')){lastHTML.tab='';renderTab();}},1500);
+lastHTML={};renderTop();renderTab();
 })();
 
 </script></body></html>
