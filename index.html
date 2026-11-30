@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <title>Crown battle</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -666,7 +667,7 @@ function genName(used){
 function mkBot(i,name,rndSkill){
  return Object.assign(newAccount(),{id:i,name:name,av:pick(AVATARS),act:+(.08+Math.pow(Math.random(),1.4)*.92).toFixed(2),skill:+(rndSkill?.1+Math.random()*.9:.1+((i*.6180339887)%1)*.9).toFixed(2),aggr:+(.15+Math.random()*.75).toFixed(2),taste:Math.floor(Math.random()*1e6),added:!!rndSkill,online:false,sessEnd:0,idle:rnd(2,20),inMatch:false,lastSeen:0,wait:0,think:rnd(1,8)});
 }
-const BOT_MIN=2,BOT_MAX=500;
+const BOT_MIN=0,BOT_MAX=500;
 // Aktivität: act 0.08 -> ca. 1 Runde/Tag, act 1.0 -> ca. 180 Runden/Tag (~10 h), dazwischen logarithmisch
 const botM=b=>1.2*Math.exp(5*Math.min(1,Math.max(0,((b.act==null?.5:b.act)-.08)/.92)));
 const botSessPerDay=b=>Math.max(1.8,botM(b)/40);
@@ -678,7 +679,7 @@ function botStart(b,init){
  b.sessEnd=1800;b.idle=init?rnd(0,12):rnd(1,6);b.wait=0;b.search=null;
 }
 function mkBots(n){
- n=Math.max(BOT_MIN,Math.min(BOT_MAX,n||BOT_NAMES.length));
+ n=Math.max(BOT_MIN,Math.min(BOT_MAX,(n==null||isNaN(n))?BOT_NAMES.length:n));
  const out=[],used=new Set();
  for(let i=0;i<n;i++){const orig=i<BOT_NAMES.length,name=orig?BOT_NAMES[i]:genName(used);used.add(name);const b=mkBot(i,name,!orig);b.av=AVATARS[i%AVATARS.length];out.push(b);}
  return out;
@@ -705,10 +706,11 @@ function botManage(b){
  if(changed)b.deck=botDeck(b);
 }
 function trophyDelta(w,l){return Math.round(clamp(30+clamp((l.trophies-w.trophies)/30,-6,6),24,36));} // CR 2017: ca. 30, nach Trophäen-Unterschied leicht angepasst
+const lossF=t=>t<400?.6:t<1000?.6+.4*(t-400)/600:1; // wenig Trophäen: Niederlage kostet weniger als ein Sieg bringt (bis 400: 60 %, ab 1000: 100 %)
 function settle(A,B,w){
  let da=0,db=0;const f=(o,r)=>{o.form=o.form||[];o.form.unshift(r);if(o.form.length>5)o.form.length=5;};
  if(w===-1){A.draws=(A.draws||0)+1;B.draws=(B.draws||0)+1;f(A,'D');f(B,'D');}
- else{const Wn=w===0?A:B,Ls=w===0?B:A,d=trophyDelta(Wn,Ls),lo=Math.min(Ls.trophies,d);Wn.trophies+=d;Ls.trophies-=lo;Wn.wins=(Wn.wins||0)+1;Ls.losses=(Ls.losses||0)+1;
+ else{const Wn=w===0?A:B,Ls=w===0?B:A,d=trophyDelta(Wn,Ls),lo=Math.min(Ls.trophies,Math.round(d*lossF(Ls.trophies)));Wn.trophies+=d;Ls.trophies-=lo;Wn.wins=(Wn.wins||0)+1;Ls.losses=(Ls.losses||0)+1;
   if(w===0){da=d;db=-lo;}else{db=d;da=-lo;}f(Wn,'W');f(Ls,'L');}
  return{da,db};
 }
@@ -745,7 +747,7 @@ class World{
 const $=s=>document.querySelector(s);
 const SAVE_KEY='kronenkampf_save'; // bleibt bei künftigen Code-Änderungen gleich
 const OLD_KEYS=['kronenkampf_v2'],BACKUP_KEY=SAVE_KEY+'_backup';
-const defSave=()=>Object.assign(newAccount(),{v:2,name:'You',mute:false,bots:null});
+const defSave=()=>Object.assign(newAccount(),{v:2,name:'You',mute:false,bots:null,gems:100});
 const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);return true;}catch(e){return false;}}};
 // Fehlende tiles und neue Cards ergänzen, unbekannte Cards aussortieren
 function repair(a,base){
@@ -2679,6 +2681,7 @@ Brain.prototype.think=function(m,me){
 
 // ---------- 4. Neue Players kommen nach und nach (10 Min bis 1 Std) ----------
 function arrive(){
+ if(!world.bots.length)return; // 0 Bots bleibt 0 – keine automatischen Neuzugänge
  const now=Date.now();if(!S.nextBot||S.nextBot<=0||S.nextBot>now+4e6)S.nextBot=now+rn(6e5,3.6e6);
  let n=0;while(S.nextBot<=now&&n<10){
   if(world.bots.length>=BOT_MAX){let w=null;for(const b of world.bots)if(!b.stu&&!b.inMatch&&!b.online&&(!w||b.trophies<w.trophies))w=b;
@@ -3041,7 +3044,7 @@ openChest=function(a,type){
  const cards=Object.entries(out).map(([id,n])=>{const d=a.cards[id],isNew=!d.own;d.own=true;d.copies+=isNew?n-1:n;return{id,n,isNew};});
  return{gold,cards};
 };
-function skipCost(ch){const C=CHESTS[ch.type],rem=ch.at?Math.max(0,(ch.at-Date.now())/1000):C.t;return Math.max(1,Math.ceil(rem/900));}
+function skipCost(ch){const C=CHESTS[ch.type],rem=ch.at?Math.max(0,(ch.at-Date.now())/1000):C.t;return Math.max(1,Math.ceil(rem/600));} // CR: 1 Juwel pro 10 Minuten
 function openSlot(i){const ch=S.chests[i];if(!ch)return;S.chests[i]=null;const r=openChest(S,ch.type);save();closeModal();renderTab();loot(ch.type,r);}
 function infoModal(i){
  const ch=S.chests[i],C=CHESTS[ch.type],run=ch.at&&Date.now()<ch.at,busy=S.chests.some(c=>c&&c.at&&Date.now()<c.at);
@@ -3264,7 +3267,7 @@ renderTab();requestAnimationFrame(frame);
 
 // === PATCH: Gems & Gold-Design ===
 (function(){
-const GEMS={wood:[0,1],silver:[1,2],gold:[3,6],giant:[6,10],magic:[12,20],super:[30,50],free:[0,2],crown:[2,4]};
+const GEMS={wood:[0,0],silver:[0,0],gold:[0,0],giant:[0,0],magic:[0,0],super:[0,0],free:[0,2],crown:[2,4]}; // wie CR: Juwelen nur in Free Chest und Crown Chest
 const coin=z=>`<svg class="ic" style="width:${z}px;height:${z}px" viewBox="0 0 24 24"><defs><radialGradient id="gcA" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff6b0"/><stop offset=".45" stop-color="#ffd23a"/><stop offset="1" stop-color="#b87400"/></radialGradient></defs><circle cx="12" cy="12" r="10.5" fill="url(#gcA)" stroke="#8a5600" stroke-width="1.5"/><circle cx="12" cy="12" r="7.3" fill="none" stroke="#fff3a0" stroke-opacity=".85" stroke-width="1.2"/><path d="M9.6 9.4Q12 7 14.4 9.4M9.6 14.6Q12 17 14.4 14.6M12 7.4v9.2" fill="none" stroke="#9a6200" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 const gem=z=>`<svg class="ic" style="width:${z}px;height:${z}px" viewBox="0 0 24 24"><defs><linearGradient id="gmA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9fbff"/><stop offset=".5" stop-color="#3fb4ff"/><stop offset="1" stop-color="#2a3fd0"/></linearGradient></defs><path d="M6 3h12l4.5 6L12 22 1.5 9z" fill="url(#gmA)" stroke="#173a8a" stroke-width="1.4" stroke-linejoin="round"/><path d="M1.5 9h21M8.5 9L12 22l3.5-13M6 3l2.5 6L12 3l3.5 6L18 3" fill="none" stroke="#e6fbff" stroke-opacity=".75" stroke-width=".9"/></svg>`;
 const st=document.createElement('style');
@@ -3281,8 +3284,6 @@ renderTop=function(){
 };
 const oc=openChest;
 openChest=function(a,type){const r=oc(a,type);if(a===S){const g=GEMS[type]||[0,0],n=g[0]+Math.floor(Math.random()*(g[1]-g[0]+1));S.gems=(S.gems|0)+n;r.gems=n;}return r;};
-const mr=matchReward;
-matchReward=function(a,res,crowns){const r=mr(a,res,crowns);if(a===S&&res>0){const n=crowns>=3?3:crowns>=2?2:1;S.gems=(S.gems|0)+n;r.gems=n;setTimeout(()=>toast('💎 +'+n+' Gems'),900);}return r;};
 })();
 
 // === PATCH: Bot-Persönlichkeiten (Stärke & Play style pro Bot) ===
@@ -4028,7 +4029,7 @@ setInterval(()=>{try{dots();}catch(e){}},1000);dots();
 // --- Reset: Backup VOR dem Löschen sichern und wirklich alles zurücksetzen ---
 const ra=ACT.resetAll;
 ACT.resetAll=function(...a){const before=snapshot();
- S.stu=null;S.free=null;S.crown=null;S.gems=0;S.reqAt=0;S.cyc=0;
+ S.stu=null;S.free=null;S.crown=null;S.gems=100;S.reqAt=0;S.cyc=0;
  ra.apply(this,a);store.set(BACKUP_KEY,before);lastHTML={};renderTab();};
 lastHTML={};renderTab();
 })();
@@ -4076,6 +4077,7 @@ css.textContent=ONLY_ADMIN.map(a=>`body:not(.admin) [data-act="${a}"]`).join(','
 document.head.appendChild(css);
 for(const a of ONLY_ADMIN){const f=ACT[a];ACT[a]=function(el,...r){if(el&&!admin)return toast('🔒 Admin only');return f.call(this,el,...r);};}
 const setAdmin=v=>{admin=v;document.body.classList.toggle('admin',v);};
+globalThis.KK={get F(){return F;},get user(){return user;},get admin(){return admin;}};
 const IS='width:100%;padding:10px;border-radius:10px;border:0;font-weight:800;font-size:15px;margin-bottom:8px;user-select:text;-webkit-user-select:text';
 const inp=(id,type,ph,ac,val)=>`<input id="${id}" type="${type}" placeholder="${ph}" autocomplete="${ac}" value="${val||''}" style="${IS}">`;
 const note=t=>`<div style="text-align:center;font-size:13px;margin-bottom:10px">${t}</div>`;
@@ -4225,7 +4227,7 @@ function pickHuman(){
  return c[Math.floor(Math.random()*Math.min(3,c.length))];}
 function foundHuman(){
  const h=pickHuman(),v=$('#vs');
- if(!h){const e=$('#searchHint');if(e)e.textContent='No human opponents found yet … you can pair with a bot instead.';if(searching)searching.to=setTimeout(foundHuman,1500);return;}
+ if(!h){const e=$('#searchHint');if(e)e.textContent=world.bots.length?'No human opponents found yet … you can pair with a bot instead.':'No human opponents online yet … please try again later.';if(searching)searching.to=setTimeout(foundHuman,1500);return;}
  const opp=ghostBot(h);stopSearch();searching={};popp=opp;opp.search=null;
  v.innerHTML=`<div class="stat" style="font-size:16px">Human opponent found!</div><div class="pl"><div class="p">👑<small>${esc(S.name)}</small><small>🏆 ${S.trophies} · Lv ${S.lvl}</small></div><div class="vsx">VS</div><div class="p">👑<small>${esc(opp.name)} 👤</small><small>🏆 ${opp.trophies} · Lv ${opp.lvl}</small></div></div>`;
  sfx(300,.4,'sawtooth',.05,300);
@@ -4235,7 +4237,7 @@ startBattle=function(){
  v.innerHTML=`<div style="font-size:60px">🔍</div><div style="font-size:22px;font-weight:900">Searching for a human opponent …</div><div class="stat" style="font-size:16px">🏆 ${S.trophies} · <span id="searchT">0</span> s</div><div id="searchHint" class="stat" style="font-size:12px;min-height:16px"></div><button class="btn blue" style="margin-bottom:8px" data-act="pairBot">🤖 Pair me with nearest bot</button><button class="btn red" data-act="cancelSearch">Cancel</button>`;
  const tick=setInterval(()=>{const e=$('#searchT');if(e)e.textContent=Math.floor((performance.now()-t0)/1000);},250);
  searching={tick,to:setTimeout(foundHuman,rnd(3000,6000))};};
-ACT.pairBot=function(){if(!searching||!searching.to)return;stopSearch();searching={tick:null,to:null};found();};
+ACT.pairBot=function(){if(!searching||!searching.to)return;if(!world.bots.length)return toast('No bots in the game – waiting for human players');stopSearch();searching={tick:null,to:null};found();};
 
 // ---- Nie zweimal hintereinander derselbe Gegner ----
 const poL=World.prototype.pickOpponent;
@@ -4310,4 +4312,174 @@ setTimeout(async()=>{try{await fbLoad();}catch(e){}
  store.set('cr_welcomed','1');welcome();},1200);
 })();
 
+
+// === Auto-Update: lädt die Seite neu, sobald sich die Datei auf dem Server geändert hat ===
+(function(){
+ if(!/^https?:/.test(location.protocol))return; // lokal (file://) gibt es nichts zu prüfen
+ const url=location.href.split('#')[0],H=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return h+':'+t.length;};
+ let base=null,busy=false,pending=false;
+ const get=mode=>fetch(url,{cache:mode}).then(r=>r.ok?r.text():Promise.reject()).then(H);
+ const inBattle=()=>{try{return mode==='battle'&&pm&&!pm.over;}catch(e){return false;}};
+ const go=()=>{try{save();}catch(e){}try{toast('🔄 New version – reloading…');}catch(e){}setTimeout(()=>location.reload(),1200);};
+ const check=()=>{if(busy||base==null)return;busy=true;
+  get('no-store').then(h=>{busy=false;if(h!==base){if(inBattle())pending=true;else go();}}).catch(()=>{busy=false;});};
+ get('force-cache').then(h=>{base=h;check();}).catch(()=>{});
+ setInterval(()=>{if(pending&&!inBattle()){pending=false;go();return;}if(!document.hidden)check();},45000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});
+ window.addEventListener('focus',check);
+})();
+
+// === ADMIN-BEREICH: Übersicht, Reports, Fehlerlog, Match-Log, Tools (Cloud-Daten aus Firebase + lokale Daten dieses Geräts) ===
+// Öffnen (nur mit Admin-Login): 7× schnell oben links in die Ecke tippen, oder die Seite mit #admin am Ende der Adresse öffnen.
+(function(){
+ const K_LOG='kk_admin_log',K_ERR='kk_admin_err',K_REP='kk_admin_rep',K_CNT='kk_admin_cnt';
+ const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d;}catch(e){return d;}};
+ const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}};
+ const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const tm=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ const T0=Date.now();
+ let LOG=ld(K_LOG,[]),ERR=ld(K_ERR,[]),REP=ld(K_REP,[]),CNT=ld(K_CNT,{n:0,p:0,days:{}}),dirty=false,tab='ov',q='',CL={rep:[],err:[],pl:[],msg:'',at:0};
+ const flush=()=>{if(!dirty)return;dirty=false;sv(K_LOG,LOG);sv(K_CNT,CNT);};
+ setInterval(flush,10000);window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});
+
+ // ---- Fehlerlog ----
+ const logErr=(m,s)=>{ERR.unshift({t:Date.now(),m:String(m).slice(0,300),s:s||''});ERR.length=Math.min(ERR.length,50);sv(K_ERR,ERR);};
+ window.addEventListener('error',e=>logErr(e.message,(e.filename||'').split('/').pop()+':'+e.lineno));
+ window.addEventListener('unhandledrejection',e=>logErr((e.reason&&e.reason.message)||e.reason,'promise'));
+
+ // ---- Cloud-Sync: Reports + Fehler gehen in die Firebase-Datenbank ----
+ const cloud=()=>{const K=globalThis.KK;return K&&K.F&&K.user?K:null;};
+ const sentMsg=new Set();let syncing=false;
+ const syncUp=async()=>{const K=cloud();if(!K||syncing)return;syncing=true;const D=K.F.D,db=K.F.db,u6=K.user.uid.slice(0,6);
+  try{
+   for(const r of REP.filter(x=>!x.sent).slice(0,5)){await D.set(D.ref(db,'reports/'+r.id+'_'+u6),{t:r.t,uid:K.user.uid,from:String(r.from||'').slice(0,16),target:String(r.target||'').slice(0,16),cat:r.cat,txt:String(r.txt||'').slice(0,400)});r.sent=true;sv(K_REP,REP);}
+   for(const x of ERR.filter(e=>!e.sent).slice(0,3)){x.sent=true;const sig=x.m+'|'+x.s;if(sentMsg.has(sig)||sentMsg.size>=15)continue;sentMsg.add(sig);
+    await D.set(D.ref(db,'errors/'+x.t+'_'+u6),{t:x.t,uid:K.user.uid,m:String(x.m).slice(0,300),s:String(x.s).slice(0,60)});}
+   sv(K_ERR,ERR);
+  }catch(e){console.warn('Admin sync failed',e&&(e.code||e.message));}
+  syncing=false;};
+ setInterval(syncUp,20000);setTimeout(syncUp,6000);
+
+ // ---- Match-Log (Bots + du) ----
+ const addMatch=(a,b,ca,cb,w,dur,kind)=>{LOG.unshift({t:Date.now(),a,b,ca,cb,w,d:Math.round(dur||0),k:kind});LOG.length=Math.min(LOG.length,200);
+  CNT.n++;if(kind==='me')CNT.p++;const d=new Date().toISOString().slice(0,10);CNT.days[d]=(CNT.days[d]||0)+1;
+  const ks=Object.keys(CNT.days).sort();while(ks.length>30)delete CNT.days[ks.shift()];dirty=true;};
+ const eo=World.prototype.endMatch;
+ World.prototype.endMatch=function(m){try{addMatch(m.A.name,m.B.name,m.crowns[0],m.crowns[1],m.winner,m.t,'bot');}catch(e){}return eo.call(this,m);};
+
+ // ---- Report-Knopf im Ergebnis-Dialog ----
+ const ov=html=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:#000d;display:flex;overflow:auto;padding:12px;color:#fff;font:14px "Trebuchet MS",system-ui,sans-serif';
+  d.innerHTML='<div style="background:#1b1450;border:2px solid #7a68e0;border-radius:14px;padding:14px;width:100%;max-width:520px;margin:auto">'+html+'</div>';document.body.appendChild(d);return d;};
+ const reportDlg=target=>{
+  const d=ov(`<h3 style="margin:0 0 8px">🚩 Report</h3><div style="opacity:.8;font-size:12px;margin-bottom:6px">Against: <b>${esc(target||'–')}</b></div>
+   <select id="kkc" style="width:100%;padding:10px;border-radius:8px;border:0;font-size:15px"><option>Cheating / unfair</option><option>Offensive name</option><option>Bug</option><option>Other</option></select>
+   <textarea id="kkt" rows="4" maxlength="400" placeholder="What happened? (optional)" style="width:100%;margin-top:8px;padding:10px;border-radius:8px;border:0;font-size:15px"></textarea>
+   <div style="display:flex;gap:8px;margin-top:10px"><button class="btn green" data-a="send" style="flex:1">Send</button><button class="btn" data-a="x" style="flex:1">Cancel</button></div>`);
+  d.addEventListener('click',e=>{e.stopPropagation();const a=e.target.dataset&&e.target.dataset.a;if(a==='x')d.remove();
+   if(a==='send'){REP.unshift({id:Date.now(),t:Date.now(),from:S.name,target:target||'',cat:d.querySelector('#kkc').value,txt:d.querySelector('#kkt').value.slice(0,400),open:true});REP.length=Math.min(REP.length,200);sv(K_REP,REP);d.remove();try{toast(cloud()?'✅ Report sent':'✅ Saved – sent when you log in');}catch(e){}syncUp();}});
+ };
+ const injectReport=opp=>{const mb=document.querySelector('#result .mbox');if(!mb||mb.querySelector('.kkrep'))return;
+  const b=document.createElement('button');b.className='btn kkrep';b.style.cssText='width:100%;margin-top:8px;font-size:13px;opacity:.85';b.textContent='🚩 Report / Bug';
+  b.onclick=e=>{e.stopPropagation();reportDlg(opp&&opp.name);};mb.appendChild(b);};
+ const sr=showResult;
+ showResult=function(m){const r=sr.apply(this,arguments);try{addMatch(S.name,popp&&popp.name,m.crowns[0],m.crowns[1],m.winner,m.t,'me');injectReport(popp);}catch(e){}return r;};
+
+ // ---- Admin-Panel ----
+ const kv=(k,v)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span style="opacity:.75">${k}</span><b>${v}</b></div>`;
+ const box=(t,h)=>`<div style="background:#241a66;border-radius:10px;padding:8px 10px;margin:8px 0"><div style="font-weight:900;margin-bottom:4px">${t}</div>${h}</div>`;
+ const kb=(a,t,x='')=>`<button class="btn" data-a="${a}" style="margin:3px 3px 0 0;font-size:12px;padding:6px 10px" ${x}>${t}</button>`;
+ const kib=k=>{try{return Math.round((localStorage.getItem(k)||'').length/1024);}catch(e){return 0;}};
+ const views={
+  ov(){
+   const bots=world.bots,on=bots.filter(b=>b.online).length,inm=bots.filter(b=>b.inMatch).length,bl=LOG.filter(x=>x.k==='bot'),n=bl.length||1;
+   const avg=Math.round(bl.reduce((s,x)=>s+x.d,0)/n),dr=Math.round(100*bl.filter(x=>x.w<0).length/n);
+   const days=Object.keys(CNT.days).sort().slice(-14),mx=Math.max(1,...days.map(d=>CNT.days[d])),today=CNT.days[new Date().toISOString().slice(0,10)]||0;
+   const chart=days.map(d=>`<div title="${d}: ${CNT.days[d]}" style="flex:1;background:#7a68e0;height:${Math.max(3,CNT.days[d]/mx*60)}px;border-radius:3px 3px 0 0"></div>`).join('');
+   const cnt={};bots.forEach(b=>(b.deck||[]).forEach(id=>cnt[id]=(cnt[id]||0)+1));(S.deck||[]).forEach(id=>cnt[id]=(cnt[id]||0)+1);
+   const cs=Object.entries(cnt).filter(([id])=>CARDS[id]).sort((a,b)=>b[1]-a[1]),nm=([id,c])=>CARDS[id].name+' ('+c+')';
+   const unused=PLAY_CARDS.filter(c=>!cnt[c.id]).map(c=>c.name);
+   let tot=0;try{for(let i=0;i<localStorage.length;i++)tot+=kib(localStorage.key(i));}catch(e){}
+   return box('Live',kv('Bots',bots.length)+kv('Online',on)+kv('In a match',inm)+kv('Running matches',world.matches.length))
+   +box('Matches (since logging started)',kv('Total',CNT.n)+kv('Yours',CNT.p)+kv('Today',today)+kv('Ø length (bot matches)',avg+' s')+kv('Draw rate',dr+' %')+`<div style="display:flex;align-items:flex-end;gap:3px;height:64px;margin-top:6px">${chart}</div><div style="font-size:11px;opacity:.6">last 14 days</div>`)
+   +box('You',kv('Name',esc(S.name))+kv('Trophies',S.trophies+' (best '+(S.best||0)+')')+kv('W / L / D',(S.wins|0)+' / '+(S.losses|0)+' / '+(S.draws|0))+kv('Level',S.lvl)+kv('Gold / Gems',(S.gold|0)+' / '+(S.gems|0)))
+   +box('Cards in decks (balance)',`<div style="font-size:12px"><b>Most used:</b> ${cs.slice(0,8).map(nm).join(', ')||'–'}</div><div style="font-size:12px;margin-top:4px"><b>Least used:</b> ${cs.slice(-6).map(nm).join(', ')||'–'}</div><div style="font-size:12px;margin-top:4px"><b>Never used (${unused.length}):</b> ${unused.join(', ')||'–'}</div>`)
+   +box('System',kv('Page loaded',tm(T0))+kv('Savegame',kib(SAVE_KEY)+' KB')+kv('localStorage total',tot+' KB / ~5000 KB')+kv('Open reports',REP.filter(r=>r.open).length)+kv('Errors logged',ERR.length)+`<div style="font-size:10px;opacity:.5;margin-top:4px;word-break:break-all">${esc(navigator.userAgent)}</div>`);
+  },
+  cl(){
+   const now=Date.now(),pl=CL.pl,on=pl.filter(p=>now-(+p.seen||0)<75000).length,d1=pl.filter(p=>now-(+p.seen||0)<864e5).length,avg=pl.length?Math.round(pl.reduce((s,p)=>s+(+p.trophies||0),0)/pl.length):0;
+   const op=CL.rep.filter(r=>!r.closed),cl=CL.rep.filter(r=>r.closed),grp={};CL.err.forEach(e=>{const k=e.m+' ['+e.s+']',g=grp[k]||(grp[k]={n:0,u:new Set(),t:0});g.n++;g.u.add(e.uid);g.t=Math.max(g.t,e.t);});
+   const rr=r=>`<div style="padding:6px 0;border-bottom:1px solid #fff2;${r.closed?'opacity:.5':''}"><div style="font-size:12px">${tm(r.t)} · <b>${esc(r.cat)}</b> · ${esc(r.from)} → ${esc(r.target||'–')}</div><div style="font-size:13px;margin:3px 0">${esc(r.txt)||'<i>no text</i>'}</div>${kb('crc',r.closed?'↩ Reopen':'✔ Close','data-k="'+esc(r.k)+'"')}${kb('crd','🗑 Delete','data-k="'+esc(r.k)+'"')}</div>`;
+   return (CL.msg?`<div style="margin:8px 0;padding:8px;border-radius:8px;background:#5a1a1a">${esc(CL.msg)}</div>`:'')+kb('crf','↻ Refresh')
+   +box('Players (top 200 by trophies)',kv('Accounts',pl.length)+kv('Online now',on)+kv('Active last 24 h',d1)+kv('Ø trophies',avg)+kv('Loaded',CL.at?tm(CL.at):'–'))
+   +box('Top 10',pl.slice(0,10).map(p=>`<div style="font-size:12px;padding:2px 0">${now-(+p.seen||0)<75000?'🟢':'⚪'} <b>${esc(p.name)}</b> · ${p.trophies|0}🏆 · ${p.wins|0}W/${p.losses|0}L · Lv ${p.lvl|0}</div>`).join('')||'–')
+   +box('🚩 Open reports ('+op.length+')',op.map(rr).join('')||'<span style="opacity:.6">none</span>')
+   +(cl.length?box('Closed ('+cl.length+')',cl.map(rr).join('')):'')
+   +box('🐞 Errors from all players ('+CL.err.length+')',Object.entries(grp).sort((a,b)=>b[1].n-a[1].n).slice(0,15).map(([k,g])=>`<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #fff2"><b>${g.n}×</b> · ${g.u.size} player(s) · last ${tm(g.t)}<br>${esc(k)}</div>`).join('')||'<span style="opacity:.6">none 🎉</span>')+(CL.err.length?kb('cer','Clear cloud errors'):'');
+  },
+  pl(){
+   const sus=world.bots.filter(b=>{const g=(b.wins|0)+(b.losses|0)+(b.draws|0),w=g?b.wins/g:0;return g>=30&&(w>=.85||w<=.1);});
+   return box('Suspicious (≥30 games, ≥85 % or ≤10 % wins)',sus.length?sus.map(b=>esc(b.name)+' · '+b.trophies+'🏆 · '+b.wins+'/'+b.losses).join('<br>'):'<span style="opacity:.6">none</span>')
+   +`<input id="kkq" value="${esc(q)}" placeholder="Search name…" style="width:100%;padding:9px;border-radius:8px;border:0;font-size:15px;margin-top:6px"><div id="kkpl">${plTable()}</div>`;
+  },
+  ma(){return box('Last 60 matches',LOG.slice(0,60).map(x=>`<div style="font-size:12px;padding:2px 0;border-bottom:1px solid #fff2">${tm(x.t)} · ${x.k==='me'?'👤 ':''}${esc(x.a)} <b>${x.ca}:${x.cb}</b> ${esc(x.b)} · ${x.w<0?'draw':(x.w===0?esc(x.a):esc(x.b))+' won'} · ${x.d}s</div>`).join('')||'<span style="opacity:.6">no matches yet</span>');},
+  re(){return box('Reports ('+REP.length+')',REP.map(r=>`<div style="padding:6px 0;border-bottom:1px solid #fff2;${r.open?'':'opacity:.5'}"><div style="font-size:12px">${tm(r.t)} · <b>${esc(r.cat)}</b> · ${esc(r.from)} → ${esc(r.target||'–')}${r.sent?' · ☁️':''}</div><div style="font-size:13px;margin:3px 0">${esc(r.txt)||'<i>no text</i>'}</div>${kb('rt','✔ '+(r.open?'Close':'Reopen'),'data-id="'+r.id+'"')}${kb('rd','🗑 Delete','data-id="'+r.id+'"')}</div>`).join('')||'<span style="opacity:.6">no reports</span>');},
+  er(){return box('Errors ('+ERR.length+')',ERR.map(e=>`<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #fff2">${tm(e.t)} · <b>${esc(e.s)}</b><br>${esc(e.m)}</div>`).join('')||'<span style="opacity:.6">none 🎉</span>')+kb('ce','Clear errors');},
+  to(){return box('Test tools (your account)',kb('g','+1000 gold')+kb('gm','+100 gems')+kb('fr','Free chest ready')+kb('cc','Crown chest 10/10'))
+   +box('Data',kb('ex','Export everything (copy + download)')+kb('cl','Clear match log')+kb('rl','Reload page now'));}
+ };
+async function loadCloud(){
+  const K=cloud();if(!K){CL.msg='Not signed in – log in with your admin account first.';render();return;}
+  const D=K.F.D,db=K.F.db;CL.msg='Loading…';render();
+  try{const[r,e,p]=await Promise.all([D.get(D.query(D.ref(db,'reports'),D.limitToLast(100))),D.get(D.query(D.ref(db,'errors'),D.limitToLast(100))),D.get(D.query(D.ref(db,'players'),D.orderByChild('trophies'),D.limitToLast(200)))]);
+   const arr=sn=>{const a=[];sn.forEach(c=>{const v=c.val();if(v&&typeof v==='object')a.push(Object.assign({k:c.key},v));});return a.reverse();};
+   CL.rep=arr(r);CL.err=arr(e);CL.pl=arr(p);CL.msg='';CL.at=Date.now();
+  }catch(x){CL.msg='⚠️ '+(x.code||x.message)+' – check the database rules.';}
+  render();}
+ function plTable(){const l=world.bots.filter(b=>!q||b.name.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.trophies-a.trophies).slice(0,40);
+  return '<div style="margin-top:6px">'+l.map(b=>`<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #fff2">${b.online?'🟢':'⚪'} <b>${esc(b.name)}</b> · ${b.trophies}🏆 · ${b.wins|0}W/${b.losses|0}L/${b.draws|0}D · Lv ${b.lvl}</div>`).join('')+'</div>';}
+ const TABS=[['ov','📊 Overview'],['cl','☁️ Cloud'],['pl','👥 Players'],['ma','⚔️ Matches'],['re','🚩 Reports'],['er','🐞 Errors'],['to','🛠 Tools']];
+ let panel=null;
+ const render=()=>{if(!panel)return;panel.querySelector('#kkb').innerHTML=views[tab]();
+  panel.querySelectorAll('[data-t]').forEach(b=>b.style.background=b.dataset.t===tab?'#7a68e0':'');
+  const i=panel.querySelector('#kkq');if(i)i.oninput=()=>{q=i.value;panel.querySelector('#kkpl').innerHTML=plTable();};};
+ const refreshGame=()=>{try{save();lastHTML.tab='';renderTop();renderTab();}catch(e){}};
+ const exportAll=()=>{const o={exported:new Date().toISOString(),counters:CNT,matches:LOG,reports:REP,errors:ERR,player:S,bots:world.bots.map(b=>({name:b.name,trophies:b.trophies,wins:b.wins,losses:b.losses,draws:b.draws,lvl:b.lvl,deck:b.deck}))},t=JSON.stringify(o,null,1);
+  try{navigator.clipboard.writeText(t);}catch(e){}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download='kronenkampf-admin-'+new Date().toISOString().slice(0,10)+'.json';a.click();}catch(e){}
+  try{toast('📋 Exported');}catch(e){}};
+ const act={
+  close(){panel.remove();panel=null;},
+  rt(b){const r=REP.find(x=>x.id==b.dataset.id);if(r){r.open=!r.open;sv(K_REP,REP);}},
+  rd(b){REP=REP.filter(x=>x.id!=b.dataset.id);sv(K_REP,REP);},
+  ce(){ERR=[];sv(K_ERR,ERR);},
+  crf(){loadCloud();},
+  crc(b){const K=cloud();const r=CL.rep.find(x=>x.k===b.dataset.k);if(!K||!r)return;K.F.D.update(K.F.D.ref(K.F.db,'reports/'+r.k),{closed:!r.closed}).then(loadCloud).catch(e=>{CL.msg='⚠️ '+(e.code||e.message);render();});},
+  crd(b){const K=cloud();if(!K||!confirm('Delete this report?'))return;K.F.D.remove(K.F.D.ref(K.F.db,'reports/'+b.dataset.k)).then(loadCloud).catch(e=>{CL.msg='⚠️ '+(e.code||e.message);render();});},
+  cer(){const K=cloud();if(!K||!confirm('Delete all cloud errors?'))return;K.F.D.remove(K.F.D.ref(K.F.db,'errors')).then(loadCloud).catch(e=>{CL.msg='⚠️ '+(e.code||e.message);render();});},
+  cl(){if(confirm('Clear match log and counters?')){LOG=[];CNT={n:0,p:0,days:{}};dirty=true;flush();}},
+  g(){S.gold+=1000;refreshGame();},gm(){S.gems=(S.gems|0)+100;refreshGame();},
+  fr(){S.free={at:0};refreshGame();},cc(){const d=new Date().toDateString();S.crown={n:10,day:d,got:false};refreshGame();},
+  ex:exportAll,rl(){flush();location.reload();}
+ };
+ function showPanel(){
+  if(panel)return;
+  panel=ov(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="margin:0">🛡 Admin</h3><button class="btn" data-a="close" style="padding:6px 12px">✕</button></div>
+   <div style="display:flex;flex-wrap:wrap;gap:4px">${TABS.map(([k,t])=>`<button class="btn" data-t="${k}" style="font-size:12px;padding:6px 8px">${t}</button>`).join('')}</div><div id="kkb"></div>`);
+  panel.addEventListener('click',e=>{e.stopPropagation();const b=e.target.closest('button');if(!b)return;
+   if(b.dataset.t){tab=b.dataset.t;if(tab==='cl'&&Date.now()-CL.at>30000)loadCloud();else render();return;}
+   const f=act[b.dataset.a];if(f){f(b);if(panel)render();}});
+  render();
+ }
+ function openAdmin(){
+  const K=globalThis.KK;
+  if(K&&K.admin){showPanel();return;}
+  try{toast(K&&K.user?'🔒 Admin only':'🔒 Log in with your admin account first');}catch(e){}
+ }
+ function openWhenAdmin(){let n=0;const t=setInterval(()=>{const K=globalThis.KK;if(K&&K.admin){clearInterval(t);showPanel();}else if(++n>24){clearInterval(t);openAdmin();}},500);}
+ // Trigger: 7× Ecke oben links oder #admin
+ let taps=[];
+ document.addEventListener('click',e=>{if(e.clientX<50&&e.clientY<50){const n=Date.now();taps=taps.filter(t=>n-t<3000);taps.push(n);if(taps.length>=7){taps=[];openAdmin();}}},true);
+ if(location.hash==='#admin')openWhenAdmin();
+ window.addEventListener('hashchange',()=>{if(location.hash==='#admin')openWhenAdmin();});
+})();
 </script></body></html>
