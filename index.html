@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <!--
 SO LAEUFT ES (nur diese Datei + Firebase, kein Server):
@@ -993,6 +992,7 @@ class World{
  update(dt){
   for(const b of this.bots){if(b.inMatch)continue;
    if(b.online){b.think-=dt;if(b.think<=0){b.think=rnd(3,9);botManage(b);}b.sessEnd-=dt;if(b.sessEnd<=0){b.online=false;b.search=null;b.lastSeen=Date.now();}else if(b.idle>0)b.idle-=dt;
+    else if(!b.stu&&!b.human&&!botReady(b)){b.search=null;b.wait=0;} // Limit/Pause: nicht „suchen“ anzeigen, wenn eh nicht gepaart wird
     else if(b.search==null){b.search=rnd(5,10);b.wait=0;}else{b.search-=dt;b.wait+=dt;}}
    else if(Math.random()<botRate(b)*dt)botStart(b);}
   const q=this.bots.filter(b=>b.online&&!b.inMatch&&b.search!=null&&b.search<=0&&(b.stu||b.human||botReady(b))).sort((x,y)=>x.trophies-y.trophies),used=new Set();
@@ -4853,6 +4853,7 @@ function bubbles(list){
   return`<div class="cm ${x.me?'mine':''}"><div class="ca">${esc(x.av||'👤')}</div><div class="cb"><div class="cn2">${esc(x.n)}${x.bot?'':' <span class="hb">👤</span>'}<span class="ct">${tm}</span></div><div class="ctx">${esc(x.m)}</div></div></div>`;}).join('')+'</div>';}
 globalThis.clanChatHTML=function(c){c.chat=c.chat||[];return'<div class="sect">💬 Clan chat</div>'+bubbles(c.chat.map(x=>x.own?Object.assign({},x,{me:1}):x));};
 const globalHTML=()=>'<div class="sect">🌍 Global chat <span class="chip">'+world.bots.filter(b=>b.online).length+' online</span></div>'+bubbles(gAll().map(x=>x.own||(x.uid&&KK.user&&x.uid===KK.user.uid)?Object.assign({},x,{me:1}):x));
+globalThis.globalHTML=globalHTML; // auch im Clan-Tab (🌍 Chat) nutzbar
 // Eingabeleiste (außerhalb von #content, damit Eingaben beim Neuzeichnen nicht verloren gehen)
 const bar=document.createElement('div');bar.id='chBar';bar.className='hidden';
 bar.innerHTML='<input id="chIn" type="text" maxlength="120" placeholder="Write a message …" autocomplete="off"><button class="btn green" data-act="chatSend">Send</button>';
@@ -5725,4 +5726,7 @@ lastHTML={};renderTop();renderTab();
   if(nm.length>=2&&!world.bots.some(x=>x!==b&&x.name.toLowerCase()===nm.toLowerCase())&&nm.toLowerCase()!==String(S.name).toLowerCase())b.name=nm;else if(nm)toast('Name taken – random name used');
   save();closeModal();lastHTML.tab='';renderTab();toast('🤖 '+b.name+' created (Lv '+L+', skill '+Math.round(SK*100)+'%)');};
 })();
+
+// Absicherung: Spielstände ohne Clan-Liste (alt/importiert) lassen den Clan-Tab nicht mehr leer
+(function(){const rt=renderTab;renderTab=function(){try{if(S&&!Array.isArray(S.clans))S.clans=[];}catch(e){}return rt.apply(this,arguments);};})();
 </script></body></html>
