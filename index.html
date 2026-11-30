@@ -927,7 +927,10 @@ const botRate=(b,ms)=>botSessPerDay(b)/Math.max(3600,86400-botM(b)*200)*dayF(ms=
 const SHIFT_H=6,DAY_CAP=10; // Immer die Hälfte der Bots online, alle 6 h Wechsel (jeder Bot 12 h/Tag). Max. 10 Runden pro Bot und Tag.
 const dayKey=ms=>new Date(ms).toDateString();
 function rollDay(b,ms){const k=dayKey(ms==null?Date.now():ms);if(b.dd!==k){b.dd=k;b.dn=0;}}
-function roundsLeft(b,ms){rollDay(b,ms);return DAY_CAP-(b.dn|0);}
+const capOf=b=>b.man?1e9:DAY_CAP; // Clan-/Welt-Bots: 10/Tag; manuelle Bots: kein Tageslimit, dafür 1 Match alle 10 Min.
+function roundsLeft(b,ms){rollDay(b,ms);return capOf(b)-(b.dn|0);}
+const MAN_CD=600000;
+function botReady(b,ms){ms=ms==null?Date.now():ms;return b.man?ms>=(b.nm||0):roundsLeft(b,ms)>0;}
 function inWin(b,ms){
  if(b.stu||b.human)return true;
  return true;} // Alle Bots 24/7 online – Tageslimit/Schichten beeinflussen die Verfügbarkeit nicht mehr
@@ -961,7 +964,7 @@ function botManage(b){
  if(i>=0){openChest(b,b.chests[i].type);b.chests[i]=null;changed=true;}
  if(!b.chests.some(c=>c&&c.at)){const c=b.chests.find(c=>c);if(c)c.at=now+CHESTS[c.type].t*1000;}
  const ups=PLAY_CARDS.filter(c=>canUp(b,c.id)).sort((x,y)=>(b.deck.includes(y.id)-b.deck.includes(x.id))||b.cards[x.id].lvl-b.cards[y.id].lvl);
- if(ups.length&&(b.deck.includes(ups[0].id)||Math.random()<.2)){upgrade(b,ups[0].id);changed=true;}
+ if(!b.fix&&ups.length&&(b.deck.includes(ups[0].id)||Math.random()<.2)){upgrade(b,ups[0].id);changed=true;}
  if(changed)b.deck=botDeck(b);
 }
 function trophyDelta(w,l){return Math.round(clamp(30+clamp((l.trophies-w.trophies)/30,-6,6),24,36));} // CR 2017: ca. 30, nach Trophäen-Unterschied leicht angepasst
@@ -991,7 +994,7 @@ class World{
    if(b.online){b.think-=dt;if(b.think<=0){b.think=rnd(3,9);botManage(b);}b.sessEnd-=dt;if(b.sessEnd<=0){b.online=false;b.search=null;b.lastSeen=Date.now();}else if(b.idle>0)b.idle-=dt;
     else if(b.search==null){b.search=rnd(5,10);b.wait=0;}else{b.search-=dt;b.wait+=dt;}}
    else if(Math.random()<botRate(b)*dt)botStart(b);}
-  const q=this.bots.filter(b=>b.online&&!b.inMatch&&b.search!=null&&b.search<=0).sort((x,y)=>x.trophies-y.trophies),used=new Set();
+  const q=this.bots.filter(b=>b.online&&!b.inMatch&&b.search!=null&&b.search<=0&&(b.stu||b.human||botReady(b))).sort((x,y)=>x.trophies-y.trophies),used=new Set();
   for(const a of q){if(used.has(a.id))continue;let best=null,bd=1e9;
    for(const c of q){if(c===a||used.has(c.id))continue;const d=Math.abs(c.trophies-a.trophies);if(d<bd){bd=d;best=c;}}
    if(best&&bd<=60+Math.max(0,Math.max(a.wait,best.wait)-10)*8){used.add(a.id);used.add(best.id);this.startMatch(a,best);}}
@@ -1330,10 +1333,10 @@ function renderTab(){
   const list=world.bots.map(b=>({...b,isBot:true,bot:b}));list.push({name:S.name+' (You)',av:'👑',trophies:S.trophies,wins:S.wins,losses:S.losses,me:true});
   list.sort((a,b)=>b.trophies-a.trophies||b.wins-a.wins);
   const liveSet=new Set();world.matches.forEach(m=>{liveSet.add(m.A.id);liveSet.add(m.B.id);});
-  setHTML(c,`<div class="sect">Leaderboard · ${list.length} Players</div><div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:92px;text-align:center">🤖 ${world.bots.length} Bots</b><button class="btn green mini" data-act="botAdd">➕</button></div><button class="btn red" style="width:100%;margin-bottom:10px" data-act="resetAsk">🔄 Reset everything</button><div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn blue" style="flex:1" data-act="exportSave">💾 Export</button><button class="btn blue" style="flex:1" data-act="importSave">📂 Import</button></div>${store.get(BACKUP_KEY)?'<button class="btn" style="width:100%;margin-bottom:10px" data-act="restoreAsk">↩️ Restore backup</button>':''}`+list.map((p,i)=>{
+  setHTML(c,`<div class="sect">Leaderboard · ${list.length} Players</div><div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:92px;text-align:center">🤖 ${world.bots.length} Bots</b><button class="btn green mini" data-act="botAddCfg">➕</button></div><button class="btn red" style="width:100%;margin-bottom:10px" data-act="resetAsk">🔄 Reset everything</button><div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn blue" style="flex:1" data-act="exportSave">💾 Export</button><button class="btn blue" style="flex:1" data-act="importSave">📂 Import</button></div>${store.get(BACKUP_KEY)?'<button class="btn" style="width:100%;margin-bottom:10px" data-act="restoreAsk">↩️ Restore backup</button>':''}`+list.map((p,i)=>{
    let st='';if(p.me)st='<span class="rs">That’s you</span>';else{const act=p.act>.65?'very active':p.act>.35?'active':'rarely online';
     const status=liveSet.has(p.id)?'<span class="live">● LIVE</span>'+(globalThis.chMatchOf&&chMatchOf(p.id)?' 🎯 Challenge':''):(p.chT>Date.now()&&!p.inMatch)?'🎯 searching Challenge':p.inMatch?'<span class="live">● in battle</span>':p.online&&p.search!=null?'🔍 searching for opponent':p.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline';
-    st=`<span class="rs">${status} · ${act} · ${p.wins}W/${p.losses}L · Lv ${p.lvl}</span>`;}
+    st=`<span class="rs">${status} · ${p.wins}W/${p.losses}L · Lv ${p.lvl}</span>`;}
    return`<div class="row ${p.me?'me':''} ${i===0?'gold1':i===1?'gold2':i===2?'gold3':''}" ${p.me?'':`data-act="bot" data-id="${p.id}"`}><div class="rk">${i+1}</div><div class="ra">${p.av}</div><div style="flex:1;min-width:0"><div class="rn">${p.name}</div>${st}</div><div class="rt">🏆 ${p.trophies}</div></div>`;}).join(''),'tab');
  }else{
   const ms=world.matches;
@@ -1390,7 +1393,7 @@ const ACT={
   else if(S.chests.some(c=>c&&c.at&&!c.ready))toast('A chest is already being opened');
   else{ch.at=now+C.t*1000;save();renderTab();}},
  bot(el){const b=world.bots[+el.dataset.id],live=world.matches.find(m=>m.A===b||m.B===b);
-  showModal(`<h2>${b.av} ${b.name}</h2><table><tr><td>Trophies</td><td>🏆 ${b.trophies}</td></tr><tr><td>Wins / Losses / Draws</td><td>${b.wins} / ${b.losses} / ${b.draws}</td></tr><tr><td>King level</td><td>${b.lvl}</td></tr><tr><td>Arena</td><td>${arenaFor(b.trophies).n}</td></tr><tr><td>Gold</td><td>🪙 ${b.gold}</td></tr><tr><td>Cards found</td><td>${PLAY_CARDS.filter(c=>b.cards[c.id].own).length}</td></tr><tr><td>Chests</td><td>${b.chests.filter(c=>c).map(c=>CHESTS[c.type].i).join(' ')||'–'}</td></tr><tr><td>Activity</td><td>${b.act>.65?'very active':b.act>.35?'active':'rarely online'}</td></tr><tr><td>Form</td><td>${(b.form||[]).join(' ')||'–'}</td></tr><tr><td>Status</td><td>${live?'⚔️ im Battle':b.online?'🟢 online':'⚪ offline'}</td></tr></table>
+  showModal(`<h2>${b.av} ${b.name}</h2><table><tr><td>Trophies</td><td>🏆 ${b.trophies}</td></tr><tr><td>Wins / Losses / Draws</td><td>${b.wins} / ${b.losses} / ${b.draws}</td></tr><tr><td>King level</td><td>${b.lvl}</td></tr><tr><td>Arena</td><td>${arenaFor(b.trophies).n}</td></tr><tr><td>Gold</td><td>🪙 ${b.gold}</td></tr><tr><td>Cards found</td><td>${PLAY_CARDS.filter(c=>b.cards[c.id].own).length}</td></tr><tr><td>Chests</td><td>${b.chests.filter(c=>c).map(c=>CHESTS[c.type].i).join(' ')||'–'}</td></tr><tr><td>Form</td><td>${(b.form||[]).join(' ')||'–'}</td></tr><tr><td>Status</td><td>${live?'⚔️ im Battle':b.online?'🟢 online':'⚪ offline'}</td></tr></table>
   <div class="minideck" style="margin:10px 0">${b.deck.map(k=>cardHTML(k,b.cards[k].lvl)).join('')}</div>${live?`<button class="btn red" style="width:100%" data-act="watch" data-id="${live.id}">▶ Watch live</button>`:''}<button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);},
  watch(el){closeModal();const m=world.matches.find(x=>x.id==+el.dataset.id);if(m)startWatch(m);else toast('Battle is already over');},
  battle(){startBattle();},
@@ -2563,7 +2566,7 @@ ACT.bot=function(el){
   const lst=(a,k,e)=>a.length?a.map(l=>`${e} ${l}${x.cnt[k+':'+l]>1?' ('+x.cnt[k+':'+l]+'×)':''}`).join('<br>'):'–';
   const html=`<div class="sect" style="margin:10px 0 6px">🧠 Brain · ${x.n} Battles learned</div><table><tr><td>Strengths</td><td style="text-align:right">${lst(x.st,'st','💪')}</td></tr><tr><td>Error</td><td style="text-align:right">${lst(x.fe,'fe','⚠️')}</td></tr><tr><td>Learned style</td><td style="text-align:right">${li.join(', ')||'noch neutral'}</td></tr><tr><td>Skill through experience</td><td style="text-align:right">${sk>0?'+':''}${sk}%</td></tr></table>`;
   const btn=document.querySelector('#modal .mbox [data-act="close"]');
-  if(btn)btn.insertAdjacentHTML('beforebegin',html);
+  /* Brain-Anzeige entfernt (läuft im Hintergrund weiter) */
  }catch(e){}
 };
 })();
@@ -3520,6 +3523,7 @@ function catchUp(sec){
     if(k%3===0)botManage(b);
     if(b.idle>0){b.idle-=STEP;if(b.idle>0)continue;}
     b.wait+=STEP;b.sessEnd-=STEP;if(b.sessEnd<=0){b.online=false;b.lastSeen=vt;continue;}
+    if(!botReady(b,vt))continue; // Tageslimit erreicht: bleibt online, kämpft aber nicht mehr gegen Bots
     rdy.push(b);
    }
    if(rdy.length<2)continue;rdy.sort((x,y)=>x.trophies-y.trophies);const used=new Set();
@@ -4469,7 +4473,7 @@ function row(p,i){
  else if(p.kind==='human')st=`<span class="rs">👤 Human · ${p.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline'} · ${p.wins}W/${p.losses}L · Lv ${p.lvl}</span>`;
  else{const b=p.b,act=b.act>.65?'very active':b.act>.35?'active':'rarely online';
   const status=p.liveSet.has(b.id)?'<span class="live">● LIVE</span>'+(globalThis.chMatchOf&&chMatchOf(b.id)?' 🎯 Challenge':''):(b.chT>Date.now()&&!b.inMatch)?'🎯 searching Challenge':b.inMatch?'<span class="live">● in battle</span>':b.online&&b.search!=null?'🔍 searching for opponent':b.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline';
-  st=`<span class="rs">🤖 ${status} · ${act} · ${b.wins}W/${b.losses}L · Lv ${b.lvl}</span>`;}
+  st=`<span class="rs">🤖 ${status} · ${b.wins}W/${b.losses}L · Lv ${b.lvl}</span>`;}
  return`<div class="row ${p.kind==='me'?'me':''} ${i===0?'gold1':i===1?'gold2':i===2?'gold3':''}" ${p.kind==='bot'?`data-act="bot" data-id="${p.b.id}"`:''}><div class="rk">${i+1}</div><div class="ra">${p.av}</div><div style="flex:1;min-width:0"><div class="rn">${esc(p.name)}</div>${st}</div><div class="rt">🏆 ${p.trophies}</div></div>`;}
 const st2=document.createElement('style');st2.textContent='.cr{display:flex;align-items:center;gap:4px;padding:6px;margin-bottom:4px;border-radius:8px;background:rgba(0,0,0,.28);font-size:12px;font-weight:800;min-width:0}.cr[data-act]{cursor:pointer}.cr.me{outline:2px solid #ffd54a}';document.head.appendChild(st2);
 const crow=(p,i)=>`<div class="cr ${p.kind==='me'?'me':''}" ${p.kind==='bot'?`data-act="bot" data-id="${p.b.id}"`:''}><span style="min-width:20px;text-align:center;opacity:.85;${i<3?'color:#ffd54a;opacity:1':''}">${i+1}</span><span class="dot ${p.online?'':'off'}"></span><span>${p.kind==='bot'?'🤖':'👤'}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span><span style="white-space:nowrap">🏆${p.trophies}</span></div>`;
@@ -4490,13 +4494,6 @@ renderTab=function(){if(tab!=='rank')return rt0();
 ACT.rkSet=function(el){if(!el)return;rk[el.dataset.k]=el.dataset.k==='v'?(el.dataset.v==='on'?'on':'lb'):(el.dataset.v==='human'?'human':'all');lastHTML.tab='';renderTab();};
 setInterval(()=>{if(tab==='rank'&&$('#modal').classList.contains('hidden')&&document.activeElement.tagName!=='INPUT')renderTab();},5000);
 
-// ---- Absicherung: nie alle Bots offline (Tageslimit erschöpft / veralteter Server-Stand) ----
-setInterval(()=>{try{const B=world.bots.filter(b=>!b.stu&&!b.human);if(B.length<4)return;
- const capped=B.filter(b=>roundsLeft(b)<=0).length;
- if(capped>=B.length*.5){for(const b of B){b.dn=0;}}
- const sh=B.filter(b=>inWin(b)).length;
- if(sh===0){for(const b of B)b.dn=0;}
-}catch(e){0}},5000);
 // ---- Bots immer online (24/7) ----
 setInterval(()=>{for(const b of world.bots){if(b.stu||b.inMatch)continue;
  if(inWin(b)){if(!(b.sessEnd>600))b.sessEnd=3600;if(!(b.left>5))b.left=50;if(!b.online){b.online=true;b.search=null;b.wait=0;b.idle=Math.min(b.idle||0,rnd(1,6));}}
@@ -4830,7 +4827,7 @@ const abR=ACT.bot;
 ACT.bot=function(el){abR.call(this,el);try{const b=world.bots[+el.dataset.id];if(!b||!isAdmin())return;
  const btn=document.querySelector('#modal .mbox [data-act="close"]');
  if(btn)btn.insertAdjacentHTML('beforebegin',`<button class="btn blue" style="width:100%;margin-top:8px" data-act="botRename" data-id="${b.id}">✏️ Rename (Admin)</button>`);
- const t=document.querySelector('#modal table');if(t)t.insertAdjacentHTML('beforeend',`<tr><td>Origin</td><td>${b.man?'🛠 manual (no clans)':b.clanBot?'🛡️ clan bot':'🌍 world'}</td></tr>`);}catch(e){}};
+ }catch(e){}};
 
 // ---- 4. Chats
 S.gchat=Array.isArray(S.gchat)?S.gchat:[];
@@ -4972,7 +4969,7 @@ function html(){
  return`<div class="sect">🛡 Admin</div>
  <div class="stat" style="margin:0 0 8px">🤖 ${bots.length} bots · 🟢 ${on} online · 🛠 ${man} manual · 🛡️ ${cl} clan bots · 📺 ${world.matches.length} live battles</div>
  <div class="sect">🤖 Bots</div>
- <div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:110px;text-align:center">${bots.length} Bots</b><button class="btn green mini" data-act="botAdd">➕</button></div>
+ <div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:110px;text-align:center">${bots.length} Bots</b><button class="btn green mini" data-act="botAddCfg">➕</button></div>
  <div class="stat" style="margin:0 0 8px">Manually created bots never join clans. Rename a bot: Ranks → tap the bot → ✏️ Rename.</div>
  <div class="sect">📊 Tools</div>
  <button class="btn blue" style="width:100%;margin-bottom:8px" data-act="admPanel">📋 Open admin panel (overview, reports, errors, tools)</button>
@@ -5482,7 +5479,7 @@ lastHTML={};renderTop();renderTab();
 // === PATCH 23: Komplett Online – Bot-Schichten, 10 Runden/Tag, Kämpfe laufen immer weiter, auch nach Reload ===
 (function(){
  BKEYS.push('dn','dd');
- const cnt=b=>{if(!b||b.stu||b.human||!world.bots.includes(b))return;rollDay(b);b.dn=(b.dn|0)+1;};
+ const cnt=b=>{if(!b||b.stu||b.human||!world.bots.includes(b))return;rollDay(b);b.dn=(b.dn|0)+1;if(b.man)b.nm=Date.now()+MAN_CD;};
  const em=World.prototype.endMatch;
  World.prototype.endMatch=function(m){const r=em.call(this,m);try{cnt(m.A);cnt(m.B);}catch(e){}return r;};
  const sr=showResult;
@@ -5644,7 +5641,7 @@ lastHTML={};renderTop();renderTab();
    if(!VW||Date.now()-lastFull>300000||world.bots.filter(b=>!b.stu).length!==d.bots.length||d.bots.some(p=>!world.bots.some(b=>b.name===p.n)))await syncFull();
    VW=true;
    for(const p of d.bots){const b=world.bots.find(x=>x.name===p.n);if(!b)continue;
-    b.online=!!p.on;b.trophies=p.tr;b.best=p.b;b.wins=p.w;b.losses=p.l;b.dn=p.dn;b.dd=p.dd;b.lastSeen=p.ls;
+    b.online=!!p.on;b.trophies=p.tr;b.best=p.b;b.wins=p.w;b.losses=p.l;if(b.dd===p.dd)b.dn=Math.max(b.dn|0,p.dn|0);else{b.dn=p.dn;b.dd=p.dd;}b.lastSeen=p.ls;
     if(b!==popp)b.inMatch=!!p.im||world.matches.some(m=>m.A===b||m.B===b);}
    syncMatches(d.lm||[]);
    if(wm&&wm.wall&&!wm.over&&Date.now()-lastRs>5000){lastRs=Date.now();
@@ -5705,4 +5702,25 @@ lastHTML={};renderTop();renderTab();
  if(L&&L.id)post({k:'e',b:L.o,id:L.id,w:1,c0:0,c1:1,ptr:L.tr|0,t:Date.now()});
 })();
 
+
+// === PATCH: Manuelle Bots mit festem Kartenlevel/Stärke erstellen (Admin) – spielen alle 10 Min. ein Match ===
+(function(){
+ BKEYS.push('fix','nm');
+ const st=document.createElement('style');st.textContent='body:not(.admin) [data-act="botAddCfg"],body:not(.admin) [data-act="botAddMk"]{display:none!important}';document.head.appendChild(st);
+ const row=(l,id,v,mn,mx,u)=>`<div class="mrow" style="justify-content:space-between;gap:8px;margin:6px 0"><span>${l}</span><input id="${id}" type="number" min="${mn}" max="${mx}" value="${v}" style="width:80px"> <small>${u||''}</small></div>`;
+ ACT.botAddCfg=function(){if(!isAdmin())return toast('🔒 Admin only');
+  showModal(`<h2>🤖 Create bot</h2><div class="mrow" style="justify-content:space-between;gap:8px;margin:6px 0"><span>Name (optional)</span><input id="nbName" type="text" maxlength="24" style="width:140px"></div>`
+   +row('Card level','nbCard',9,1,13,'(1–13, limited per rarity)')+row('King level','nbKing',9,1,13,'(1–13)')+row('Skill','nbSkill',70,10,100,'%')+row('Aggression','nbAggr',50,15,90,'%')
+   +`<div class="stat" style="margin:8px 0">Plays one match every 10 minutes. Card levels stay fixed.</div><button class="btn green" style="width:100%" data-act="botAddMk">Create</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);};
+ ACT.botAddMk=function(){if(!isAdmin())return toast('🔒 Admin only');
+  const g=(id,a,b,d)=>{const v=parseInt($('#'+id).value,10);return isNaN(v)?d:Math.max(a,Math.min(b,v));};
+  const L=g('nbCard',1,13,9),K=g('nbKing',1,13,9),SK=g('nbSkill',10,100,70)/100,AG=g('nbAggr',15,90,50)/100,nm=($('#nbName').value||'').replace(/[<>&"]/g,'').trim().slice(0,24);
+  const n0=world.bots.length;ACT.botAdd();if(world.bots.length<=n0)return;
+  const b=world.bots[world.bots.length-1];
+  b.man=1;b.clanBot=0;b.fix=1;b.act=1;b.skill=SK;b.aggr=AG;b.lvl=K;b.nm=0;
+  PLAY_CARDS.forEach(c=>{const d=b.cards[c.id];d.own=true;d.lvl=Math.min(L,RAR[c.rar].max);d.copies=0;});
+  b.deck=botDeck(b);b.online=true;b.search=null;
+  if(nm.length>=2&&!world.bots.some(x=>x!==b&&x.name.toLowerCase()===nm.toLowerCase())&&nm.toLowerCase()!==String(S.name).toLowerCase())b.name=nm;else if(nm)toast('Name taken – random name used');
+  save();closeModal();lastHTML.tab='';renderTab();toast('🤖 '+b.name+' created (Lv '+L+', skill '+Math.round(SK*100)+'%)');};
+})();
 </script></body></html>
