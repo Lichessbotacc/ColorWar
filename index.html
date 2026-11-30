@@ -673,7 +673,11 @@ const botM=b=>1.2*Math.exp(5*Math.min(1,Math.max(0,((b.act==null?.5:b.act)-.08)/
 const botSessPerDay=b=>Math.max(1.8,botM(b)/40);
 const dayF=ms=>{const d=new Date(ms);return 1+.6*Math.cos((d.getHours()+d.getMinutes()/60-20)/24*2*Math.PI);}; // abends mehr los, morgens wenig
 const botRate=(b,ms)=>botSessPerDay(b)/Math.max(3600,86400-botM(b)*200)*dayF(ms==null?Date.now():ms); // Start-Rate nur für die Pause zwischen Sessions
+const WIN_H=6; // jeder Bot ist pro Tag genau 6 Stunden online (Startzeit je Bot verschieden, nach Name festgelegt)
+function inWin(b,ms){const d=new Date(ms==null?Date.now():ms),h=d.getHours()+d.getMinutes()/60;let x=0;for(let i=0;i<b.name.length;i++)x=(x*31+b.name.charCodeAt(i))%1009;
+ return ((h-(x%240)/10+24)%24)<WIN_H;}
 function botStart(b,init){
+ if(!b.stu&&!inWin(b))return;
  if(init&&Math.random()>=Math.min(.9,botM(b)*200/86400))return;
  const ns=botSessPerDay(b);b.online=true;b.left=Math.max(1,Math.round(botM(b)/ns*(.6+Math.random()*.8)));
  b.sessEnd=1800;b.idle=init?rnd(0,12):rnd(1,6);b.wait=0;b.search=null;
@@ -724,7 +728,7 @@ class World{
   for(const x of[a,b]){x.inMatch=false;x.idle=rnd(4,14)/(.4+x.act);x.wait=0;if(!x.stu){x.left=(x.left==null?1:x.left)-1;if(x.left<=0){x.online=false;x.search=null;x.lastSeen=Date.now();}else x.sessEnd=1800;}}
  }
  pickOpponent(tr){
-  let best=null,bs=1e9;for(const b of this.bots){if(b.inMatch)continue;const s=Math.abs(b.trophies-tr)-(b.online?25:0)+Math.random()*15;if(s<bs){bs=s;best=b;}}
+  let best=null,bs=1e9;for(const b of this.bots){if(b.inMatch)continue;const s=Math.abs(b.trophies-tr)+Math.random()*.5;if(s<bs){bs=s;best=b;}}
   if(best){best.inMatch=true;best.online=true;best.sessEnd=Math.max(best.sessEnd,120);best.left=Math.max(best.left||0,1);}return best;
  }
  update(dt){
@@ -1975,6 +1979,11 @@ const byId=id=>S.clans.find(c=>c.id===id),clanOf=k=>S.clans.find(c=>c.mem.some(m
 const info=k=>{if(k==='me')return{name:S.name,av:'👑',tr:S.trophies,on:true,me:1};const b=botOf(k);return b?{name:b.name,av:b.av,tr:b.trophies,on:b.online,stu:b.stu}:null;};
 const total=c=>c.mem.reduce((s,m)=>s+((info(m.k)||{}).tr||0),0);
 function mk(k,name,badge,req){const c={id:S.cn++,name,badge,req,lead:k,mem:[{k,t:Date.now()}],ban:[],cr:[]};S.clans.push(c);return c;}
+function addBotToClan(c){ // neuer Bot tritt dem frisch erstellten Clan bei
+ try{const n0=world.bots.length;if(n0<BOT_MAX)ACT.botAdd();
+  let b=world.bots.length>n0?world.bots[world.bots.length-1]:world.bots.find(x=>!x.stu&&!x.inMatch&&!clanOf(bk(x)));
+  if(!b)return;if(b.trophies<c.req){b.trophies=c.req;b.best=Math.max(b.best||0,c.req);}
+  const k=bk(b);if(c.mem.length<MAXM&&!c.mem.some(m=>m.k===k)&&!c.ban.includes(k))c.mem.push({k,t:Date.now()});}catch(e){}}
 function drop(c,k){c.mem=c.mem.filter(m=>m.k!==k);c.cr=(c.cr||[]).filter(r=>r.k!==k);if(!c.mem.length){S.clans.splice(S.clans.indexOf(c),1);return;}
  if(c.lead===k)c.lead=c.mem.slice().sort((a,b)=>info(b.k).tr-info(a.k).tr)[0].k;}
 function kick(c,k){drop(c,k);if(!c.ban.includes(k))c.ban.push(k);if(k==='me')toast('🥾 You were kicked from “'+c.name+'”');}
@@ -2129,7 +2138,7 @@ Object.assign(ACT,{
  clanNew(){if(clanOf('me'))return;showModal(`<h2>Create clan</h2><div style="display:flex;flex-direction:column;gap:8px"><input id="clName" maxlength="16" placeholder="Clan name (3–16 characters)" style="padding:10px;border-radius:10px;border:0;font:800 15px inherit"><input id="clReq" type="number" min="0" max="9999" value="0" placeholder="Min. trophies" style="padding:10px;border-radius:10px;border:0;font:800 15px inherit"><select id="clBadge" style="padding:10px;border-radius:10px;border:0;font:800 18px inherit">${BD.map(b=>`<option>${b}</option>`).join('')}</select><button class="btn green" data-act="clanCreate">Create</button><button class="btn" data-act="clanClose">Cancel</button></div>`);},
  clanCreate(){const n=$('#clName').value.replace(/[<>&"]/g,'').trim(),req=Math.max(0,Math.min(9999,Math.floor(+$('#clReq').value)||0));
   if(n.length<3)return toast('Name too short');if(S.clans.some(c=>c.name.toLowerCase()===n.toLowerCase()))return toast('Name already taken');
-  mk('me',n,$('#clBadge').value,req);S.cf='my';closeModal();redraw();toast('🛡️ Clan created');},
+  const nc=mk('me',n,$('#clBadge').value,req);addBotToClan(nc);S.cf='my';closeModal();redraw();toast('🛡️ Clan created – a new bot joined');},
  clanClose(){closeModal();},
  clanView(el){const c=byId(+el.dataset.c);if(!c)return;const can=!clanOf('me')&&c.mem.length<MAXM&&c.req<=S.trophies&&!c.ban.includes('me');
   showModal(`<h2>${c.badge} ${c.name}</h2><div style="text-align:center;font-size:13px;margin-bottom:8px">${c.mem.length}/${MAXM} Members · 🏆 ${total(c)} · from ${c.req} 🏆</div><div style="max-height:45vh;overflow:auto">${membersHTML(c,false)}</div>${clanOf('me')?'':can?`<button class="btn green" style="width:100%;margin-top:8px" data-act="clanJoin" data-c="${c.id}">Join</button>`:`<div class="stat">${c.ban.includes('me')?'You were kicked from here.':c.mem.length>=MAXM?'Clan is full.':'You need at least '+c.req+' 🏆.'}</div>`}<button class="btn" style="width:100%;margin-top:8px" data-act="clanClose">Close</button>`);},
@@ -4213,7 +4222,9 @@ ACT.rkSet=function(el){if(!el)return;rk[el.dataset.k]=el.dataset.k==='v'?(el.dat
 setInterval(()=>{if(tab==='rank'&&$('#modal').classList.contains('hidden')&&document.activeElement.tagName!=='INPUT')renderTab();},5000);
 
 // ---- Bots immer online (24/7) ----
-setInterval(()=>{for(const b of world.bots){if(!(b.sessEnd>600))b.sessEnd=3600;if(!(b.left>5))b.left=50;if(!b.online){b.online=true;b.search=null;b.wait=0;b.idle=Math.min(b.idle||0,rnd(1,6));}}},250);
+setInterval(()=>{for(const b of world.bots){if(b.stu||b.inMatch)continue;
+ if(inWin(b)){if(!(b.sessEnd>600))b.sessEnd=3600;if(!(b.left>5))b.left=50;if(!b.online){b.online=true;b.search=null;b.wait=0;b.idle=Math.min(b.idle||0,rnd(1,6));}}
+ else if(b.online){b.online=false;b.search=null;b.wait=0;b.lastSeen=Date.now();}}},1000); // außerhalb des 6-h-Fensters offline – auch ein für die Spielersuche geholter Bot geht nach der Runde wieder offline
 
 // ---- Suche: zuerst Menschen, Knopf "Pair me with nearest bot" ----
 function ghostBot(h){
