@@ -930,10 +930,7 @@ function rollDay(b,ms){const k=dayKey(ms==null?Date.now():ms);if(b.dd!==k){b.dd=
 function roundsLeft(b,ms){rollDay(b,ms);return DAY_CAP-(b.dn|0);}
 function inWin(b,ms){
  if(b.stu||b.human)return true;
- ms=ms==null?Date.now():ms;
- if(roundsLeft(b,ms)<=0)return false;
- const d=new Date(ms),slot=Math.floor((d.getHours()+d.getMinutes()/60)/SHIFT_H);
- return (((b.id|0)+slot)%2)===0;}
+ return true;} // Alle Bots 24/7 online – Tageslimit/Schichten beeinflussen die Verfügbarkeit nicht mehr
 function botStart(b,init){
  if(!b.stu&&!inWin(b))return;
  if(init&&Math.random()>=Math.min(.9,botM(b)*200/86400))return;
@@ -4493,6 +4490,13 @@ renderTab=function(){if(tab!=='rank')return rt0();
 ACT.rkSet=function(el){if(!el)return;rk[el.dataset.k]=el.dataset.k==='v'?(el.dataset.v==='on'?'on':'lb'):(el.dataset.v==='human'?'human':'all');lastHTML.tab='';renderTab();};
 setInterval(()=>{if(tab==='rank'&&$('#modal').classList.contains('hidden')&&document.activeElement.tagName!=='INPUT')renderTab();},5000);
 
+// ---- Absicherung: nie alle Bots offline (Tageslimit erschöpft / veralteter Server-Stand) ----
+setInterval(()=>{try{const B=world.bots.filter(b=>!b.stu&&!b.human);if(B.length<4)return;
+ const capped=B.filter(b=>roundsLeft(b)<=0).length;
+ if(capped>=B.length*.5){for(const b of B){b.dn=0;}}
+ const sh=B.filter(b=>inWin(b)).length;
+ if(sh===0){for(const b of B)b.dn=0;}
+}catch(e){0}},5000);
 // ---- Bots immer online (24/7) ----
 setInterval(()=>{for(const b of world.bots){if(b.stu||b.inMatch)continue;
  if(inWin(b)){if(!(b.sessEnd>600))b.sessEnd=3600;if(!(b.left>5))b.left=50;if(!b.online){b.online=true;b.search=null;b.wait=0;b.idle=Math.min(b.idle||0,rnd(1,6));}}
@@ -4592,7 +4596,7 @@ function addBars(){const c=$('#content');if(!c)return;
  else if(tab==='battle'){ensureDecks();const mini=c.querySelector('.minideck');put('deckBar',deckBar(),mini&&mini.previousElementSibling,'before');put('qBox',questHTML(),null,'end');}
  else{clr('deckBar');clr('qBox');}}
 const rt1=renderTab;renderTab=function(){const r=rt1.apply(this,arguments);try{addBars();}catch(e){console.warn('bars',e);}return r;};
-setInterval(()=>{if(tab==='battle'&&mode==='menu')try{addBars();}catch(e){}},5000);
+setInterval(()=>{if(tab==='battle'&&mode==='menu')try{addBars();}catch(e){0}},5000);
 
 // Tippen auf Krone/Name oeffnet das Konto-Menue (statt des alten Namens-Fensters)
 $('#menu').addEventListener('click',e=>{if(!e.target.closest('#top .av,#top .nm'))return;e.stopPropagation();e.preventDefault();ACT.accOpen();},true);
