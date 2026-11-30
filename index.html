@@ -1334,7 +1334,7 @@ function renderTab(){
   const list=world.bots.map(b=>({...b,isBot:true,bot:b}));list.push({name:S.name+' (You)',av:'👑',trophies:S.trophies,wins:S.wins,losses:S.losses,me:true});
   list.sort((a,b)=>b.trophies-a.trophies||b.wins-a.wins);
   const liveSet=new Set();world.matches.forEach(m=>{liveSet.add(m.A.id);liveSet.add(m.B.id);});
-  setHTML(c,`<div class="sect">Leaderboard · ${list.length} Players</div><div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:92px;text-align:center">🤖 ${world.bots.length} Bots</b><button class="btn green mini" data-act="botAddCfg">➕</button></div><button class="btn red" style="width:100%;margin-bottom:10px" data-act="resetAsk">🔄 Reset everything</button><div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn blue" style="flex:1" data-act="exportSave">💾 Export</button><button class="btn blue" style="flex:1" data-act="importSave">📂 Import</button></div>${store.get(BACKUP_KEY)?'<button class="btn" style="width:100%;margin-bottom:10px" data-act="restoreAsk">↩️ Restore backup</button>':''}`+list.map((p,i)=>{
+  setHTML(c,`<div class="sect">Leaderboard · ${list.length} Players</div><div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:92px;text-align:center">🤖 ${world.bots.length} Bots</b><button class="btn green mini" data-act="botAdd">➕</button></div><button class="btn red" style="width:100%;margin-bottom:10px" data-act="resetAsk">🔄 Reset everything</button><div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn blue" style="flex:1" data-act="exportSave">💾 Export</button><button class="btn blue" style="flex:1" data-act="importSave">📂 Import</button></div>${store.get(BACKUP_KEY)?'<button class="btn" style="width:100%;margin-bottom:10px" data-act="restoreAsk">↩️ Restore backup</button>':''}`+list.map((p,i)=>{
    let st='';if(p.me)st='<span class="rs">That’s you</span>';else{const act=p.act>.65?'very active':p.act>.35?'active':'rarely online';
     const status=liveSet.has(p.id)?'<span class="live">● LIVE</span>'+(globalThis.chMatchOf&&chMatchOf(p.id)?' 🎯 Challenge':''):(p.chT>Date.now()&&!p.inMatch)?'🎯 searching Challenge':p.inMatch?'<span class="live">● in battle</span>':p.online&&p.search!=null?'🔍 searching for opponent':p.online?'<span class="dot"></span>online':'<span class="dot off"></span>offline';
     st=`<span class="rs">${status} · ${p.wins}W/${p.losses}L · Lv ${p.lvl}</span>`;}
@@ -4972,7 +4972,7 @@ function html(){
  return`<div class="sect">🛡 Admin</div>
  <div class="stat" style="margin:0 0 8px">🤖 ${bots.length} bots · 🟢 ${on} online · 🛠 ${man} manual · 🛡️ ${cl} clan bots · 📺 ${world.matches.length} live battles</div>
  <div class="sect">🤖 Bots</div>
- <div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:110px;text-align:center">${bots.length} Bots</b><button class="btn green mini" data-act="botAddCfg">➕</button></div>
+ <div class="mrow" style="justify-content:center;gap:10px"><button class="btn red mini" data-act="botDel">➖</button><b style="font-size:16px;min-width:110px;text-align:center">${bots.length} Bots</b><button class="btn green mini" data-act="botAdd">➕</button></div>
  <div class="stat" style="margin:0 0 8px">Manually created bots never join clans. Rename a bot: Ranks → tap the bot → ✏️ Rename.</div>
  <div class="sect">📊 Tools</div>
  <button class="btn blue" style="width:100%;margin-bottom:8px" data-act="admPanel">📋 Open admin panel (overview, reports, errors, tools)</button>
@@ -5706,26 +5706,7 @@ lastHTML={};renderTop();renderTab();
 })();
 
 
-// === PATCH: Manuelle Bots mit festem Kartenlevel/Stärke erstellen (Admin) – spielen alle 10 Min. ein Match ===
-(function(){
- BKEYS.push('fix','nm');
- const st=document.createElement('style');st.textContent='body:not(.admin) [data-act="botAddCfg"],body:not(.admin) [data-act="botAddMk"]{display:none!important}';document.head.appendChild(st);
- const row=(l,id,v,mn,mx,u)=>`<div class="mrow" style="justify-content:space-between;gap:8px;margin:6px 0"><span>${l}</span><input id="${id}" type="number" min="${mn}" max="${mx}" value="${v}" style="width:80px"> <small>${u||''}</small></div>`;
- ACT.botAddCfg=function(){if(!(globalThis.KK&&KK.admin))return toast('🔒 Admin only');
-  showModal(`<h2>🤖 Create bot</h2><div class="mrow" style="justify-content:space-between;gap:8px;margin:6px 0"><span>Name (optional)</span><input id="nbName" type="text" maxlength="24" style="width:140px"></div>`
-   +row('Card level','nbCard',9,1,13,'(1–13, limited per rarity)')+row('King level','nbKing',9,1,13,'(1–13)')+row('Skill','nbSkill',70,10,100,'%')+row('Aggression','nbAggr',50,15,90,'%')
-   +`<div class="stat" style="margin:8px 0">Plays one match every 10 minutes. Card levels stay fixed.</div><button class="btn green" style="width:100%" data-act="botAddMk">Create</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);};
- ACT.botAddMk=function(){if(!(globalThis.KK&&KK.admin))return toast('🔒 Admin only');
-  const g=(id,a,b,d)=>{const v=parseInt($('#'+id).value,10);return isNaN(v)?d:Math.max(a,Math.min(b,v));};
-  const L=g('nbCard',1,13,9),K=g('nbKing',1,13,9),SK=g('nbSkill',10,100,70)/100,AG=g('nbAggr',15,90,50)/100,nm=($('#nbName').value||'').replace(/[<>&"]/g,'').trim().slice(0,24);
-  const n0=world.bots.length;ACT.botAdd();if(world.bots.length<=n0)return;
-  const b=world.bots[world.bots.length-1];
-  b.man=1;b.clanBot=0;b.fix=1;b.act=1;b.skill=SK;b.aggr=AG;b.lvl=K;b.nm=0;
-  PLAY_CARDS.forEach(c=>{const d=b.cards[c.id];d.own=true;d.lvl=Math.min(L,RAR[c.rar].max);d.copies=0;});
-  b.deck=botDeck(b);b.online=true;b.search=null;
-  if(nm.length>=2&&!world.bots.some(x=>x!==b&&x.name.toLowerCase()===nm.toLowerCase())&&nm.toLowerCase()!==String(S.name).toLowerCase())b.name=nm;else if(nm)toast('Name taken – random name used');
-  save();closeModal();lastHTML.tab='';renderTab();toast('🤖 '+b.name+' created (Lv '+L+', skill '+Math.round(SK*100)+'%)');};
-})();
+BKEYS.push('nm'); // Cooldown manueller Bots (1 Match / 10 Min.) mitspeichern
 
 // Absicherung: Spielstände ohne Clan-Liste (alt/importiert) lassen den Clan-Tab nicht mehr leer
 (function(){const rt=renderTab;renderTab=function(){try{if(S&&!Array.isArray(S.clans))S.clans=[];}catch(e){}return rt.apply(this,arguments);};})();
