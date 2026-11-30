@@ -5526,9 +5526,35 @@ const RULES_JSON="{\n  \"rules\": {\n    \".read\": false,\n    \".write\": fals
    if(!b.claim||b.claim.id!==String(ev.id||''))return;
    finishClaim(b,ev.w===0?0:ev.w===1?1:-1,Math.max(0,Math.min(3,ev.c0|0)),Math.max(0,Math.min(3,ev.c1|0)),+ev.ptr||b.trophies);}
  };
+ // Host-Neustart (z.B. nächster GitHub-Lauf): Welt aus Firebase wiederherstellen und nahtlos weiterlaufen
+ globalThis.__loadWorld=function(full,ms,lm,t){
+  const order=[];
+  for(const str of full){let o;try{o=JSON.parse(str);}catch(e){continue;}if(!o||!o.name)continue;
+   let b=world.bots.find(x=>x.name===o.name&&!x.stu);
+   if(!b){b=mkBot(world.bots.length,o.name,true);world.bots.push(b);}
+   Object.assign(b,o);b.inMatch=false;b.claim=null;order.push(b);}
+  if(!order.length)return 0;
+  const set=new Set(order),keep=world.bots.filter(b=>!set.has(b)&&b.stu);
+  world.bots.splice(0,world.bots.length,...order,...keep);world.bots.forEach((x,k)=>{x.id=k;});
+  world.matches.length=0;S.botN=world.bots.length;
+  const gap=(Date.now()-(t||0))/1000;
+  if(t&&gap<=120){
+   for(const r of lm||[]){const a=world.bots.find(x=>x.name===r.a),b=world.bots.find(x=>x.name===r.b);
+    if(!a||!b||a===b||a.inMatch||b.inMatch)continue;
+    const m=world.startMatch(a,b);m.wall=r.w;a.online=b.online=true;a.sessEnd=b.sessEnd=1800;
+    const sn=r.k&&ms?ms[r.k]:null;let ex=false;
+    try{if(sn&&sn.s)ex=__restoreMatch(m,sn.s);}catch(e){}
+    const n=ex?Math.min(Math.floor((Date.now()-sn.sv)/50),7000):Math.min(Math.floor((Date.now()-r.w)/50),7000);
+    for(let i=0;i<n&&!m.over;i++)m.step(1/20);
+    if(m.over){const i=world.matches.indexOf(m);if(i>=0)world.matches.splice(i,1);}}
+   lastW=Date.now();
+  }else if(t){lastW=t;}   // längere Pause: die Welt rechnet die verpasste Zeit nach
+  return order.length;
+ };
  if(HOST){
   // Spieler weg / Seite zu: kein Ergebnis nach 7 Minuten -> Bot gewinnt (PECH)
   setInterval(()=>{const now=Date.now();for(const b of world.bots)if(b.claim&&now-b.claim.t>420000)finishClaim(b,1,0,1,b.trophies);},5000);
+  if(/[?&]node=1/.test(location.search))return; // vom Server-Programm gesteuert: veroeffentlicht host.js selbst
   const bar=document.createElement('div');
   bar.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#c0392b;color:#fff;font:700 12px sans-serif;padding:4px 8px;display:flex;gap:8px;align-items:center;justify-content:center';
   const tx=document.createElement('span'),cb=document.createElement('button');cb.textContent='Copy Firebase rules';cb.style.cssText='font:700 11px sans-serif';
