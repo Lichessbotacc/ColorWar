@@ -4520,7 +4520,17 @@ startBattle=function(){
  v.innerHTML=`<div style="font-size:60px">🔍</div><div style="font-size:22px;font-weight:900">Searching for a human opponent …</div><div class="stat" style="font-size:16px">🏆 ${S.trophies} · <span id="searchT">0</span> s</div><div id="searchHint" class="stat" style="font-size:12px;min-height:16px"></div><button class="btn blue" style="margin-bottom:8px" data-act="pairBot">🤖 Pair me with nearest bot</button><button class="btn red" data-act="cancelSearch">Cancel</button>`;
  const tick=setInterval(()=>{const e=$('#searchT');if(e)e.textContent=Math.floor((performance.now()-t0)/1000);},250);
  searching={tick,to:setTimeout(foundHuman,rnd(3000,6000))};};
-ACT.pairBot=function(){if(!searching||!searching.to)return;if(!world.bots.length)return toast('No bots in the game – waiting for human players');stopSearch();searching={tick:null,to:null};found();};
+ACT.pairBot=function(){
+ if(!searching)return;if(!world.bots.length)return toast('No bots in the game – waiting for human players');
+ let opp=null,bs=1e9;
+ for(const b of world.bots){if(b.inMatch||b.stu||b.human||b===popp)continue;const d=Math.abs(b.trophies-S.trophies)+Math.random()*.5;if(d<bs){bs=d;opp=b;}}
+ if(!opp)return toast('All bots are busy right now – try again in a moment');
+ stopSearch();searching={};popp=opp;opp.search=null;
+ const v=$('#vs');
+ v.innerHTML=`<div class="stat" style="font-size:16px">Opponent found!</div><div class="pl"><div class="p">👑<small>${esc(S.name)}</small><small>🏆 ${S.trophies} · Lv ${S.lvl}</small></div><div class="vsx">VS</div><div class="p">${opp.av}<small>${esc(opp.name)}</small><small>🏆 ${opp.trophies} · Lv ${opp.lvl}</small></div></div>`;
+ sfx(300,.4,'sawtooth',.05,300);
+ setTimeout(()=>{searching=null;v.classList.add('hidden');try{beginMatch(opp);}catch(e){console.error(e);popp=null;mode='menu';toast('⚠️ Could not start the match');try{renderTab&&renderTab();}catch(_){}}},2200);
+};
 
 // ---- Nie zweimal hintereinander derselbe Gegner ----
 const poL=World.prototype.pickOpponent;
