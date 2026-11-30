@@ -5708,11 +5708,11 @@ lastHTML={};renderTop();renderTab();
  BKEYS.push('fix','nm');
  const st=document.createElement('style');st.textContent='body:not(.admin) [data-act="botAddCfg"],body:not(.admin) [data-act="botAddMk"]{display:none!important}';document.head.appendChild(st);
  const row=(l,id,v,mn,mx,u)=>`<div class="mrow" style="justify-content:space-between;gap:8px;margin:6px 0"><span>${l}</span><input id="${id}" type="number" min="${mn}" max="${mx}" value="${v}" style="width:80px"> <small>${u||''}</small></div>`;
- ACT.botAddCfg=function(){if(!isAdmin())return toast('🔒 Admin only');
+ ACT.botAddCfg=function(){if(!(globalThis.KK&&KK.admin))return toast('🔒 Admin only');
   showModal(`<h2>🤖 Create bot</h2><div class="mrow" style="justify-content:space-between;gap:8px;margin:6px 0"><span>Name (optional)</span><input id="nbName" type="text" maxlength="24" style="width:140px"></div>`
    +row('Card level','nbCard',9,1,13,'(1–13, limited per rarity)')+row('King level','nbKing',9,1,13,'(1–13)')+row('Skill','nbSkill',70,10,100,'%')+row('Aggression','nbAggr',50,15,90,'%')
    +`<div class="stat" style="margin:8px 0">Plays one match every 10 minutes. Card levels stay fixed.</div><button class="btn green" style="width:100%" data-act="botAddMk">Create</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Close</button>`);};
- ACT.botAddMk=function(){if(!isAdmin())return toast('🔒 Admin only');
+ ACT.botAddMk=function(){if(!(globalThis.KK&&KK.admin))return toast('🔒 Admin only');
   const g=(id,a,b,d)=>{const v=parseInt($('#'+id).value,10);return isNaN(v)?d:Math.max(a,Math.min(b,v));};
   const L=g('nbCard',1,13,9),K=g('nbKing',1,13,9),SK=g('nbSkill',10,100,70)/100,AG=g('nbAggr',15,90,50)/100,nm=($('#nbName').value||'').replace(/[<>&"]/g,'').trim().slice(0,24);
   const n0=world.bots.length;ACT.botAdd();if(world.bots.length<=n0)return;
