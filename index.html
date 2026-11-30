@@ -217,7 +217,7 @@ FIREBASE RULES:
       ".read": "auth != null",
       "$e": {
         ".write": "(!data.exists() && newData.exists()) || auth != null",
-        ".validate": "newData.hasChildren(['k', 't', 'b', 'id'])",
+        ".validate": "newData.hasChildren(['k', 't', 'b', 'id']) && (newData.child('k').val() != 'a' && newData.child('k').val() != 'd' || (auth != null && (auth.uid === 'cXARdJNJOLerTMnQPpmCvIfITYG3' || root.child('admins').child(auth.uid).val() === true)))",
         "k": {
           ".validate": "newData.isString() && newData.val().length <= 1"
         },
@@ -5710,4 +5710,25 @@ BKEYS.push('nm'); // Cooldown manueller Bots (1 Match / 10 Min.) mitspeichern
 
 // Absicherung: Spielstände ohne Clan-Liste (alt/importiert) lassen den Clan-Tab nicht mehr leer
 (function(){const rt=renderTab;renderTab=function(){try{if(S&&!Array.isArray(S.clans))S.clans=[];}catch(e){}return rt.apply(this,arguments);};})();
+
+// === PATCH: Admin-Bots (➕/➖) auch als Nicht-Host speichern – Befehl geht per Inbox an den Host (sonst überschreibt der Server-Abgleich die lokale Liste) ===
+(function(){
+ const isL=()=>{try{return !!(globalThis.__wstate&&__wstate().leader);}catch(e){return false;}};
+ const postAdm=ev=>{try{const K=globalThis.KK;if(!(K&&K.F&&K.user&&K.admin))return;const D=K.F.D;ev.t=Date.now();ev.id=Math.random().toString(36).slice(2,10);D.push(D.ref(K.F.db,'inbox'),ev).catch(()=>{});}catch(e){}};
+ const ao=globalThis.__applyEvent;
+ globalThis.__applyEvent=function(ev){
+  if(ev&&(ev.k==='a'||ev.k==='d')){
+   const nm=String(ev.b||'').replace(/[<>&"]/g,'').trim().slice(0,24);if(nm.length<2)return;
+   if(ev.k==='a'){if(world.bots.some(x=>x.name.toLowerCase()===nm.toLowerCase())||world.bots.length>=BOT_MAX)return;
+    const n0=world.bots.length;ACT.botAdd();if(world.bots.length<=n0)return;
+    const b=world.bots[world.bots.length-1];b.name=nm;b.man=1;b.clanBot=0;save();}
+   else{const i=world.bots.findIndex(x=>x.name===nm&&!x.stu&&!x.inMatch);if(i<0)return;
+    world.bots.splice(i,1);world.bots.forEach((x,k)=>{x.id=k;});S.botN=world.bots.length;save();}
+   return;}
+  return ao&&ao.apply(this,arguments);};
+ const ba=ACT.botAdd;ACT.botAdd=function(el){const before=new Set(world.bots.map(b=>b.name));const r=ba.apply(this,arguments);
+  if(el&&!isL())for(const b of world.bots)if(!before.has(b.name))postAdm({k:'a',b:b.name});return r;};
+ const bd=ACT.botDel;ACT.botDel=function(el){const before=world.bots.map(b=>b.name);const r=bd.apply(this,arguments);
+  if(el&&!isL()){const now=new Set(world.bots.map(b=>b.name));for(const n of before)if(!now.has(n))postAdm({k:'d',b:n});}return r;};
+})();
 </script></body></html>
