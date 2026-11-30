@@ -1982,7 +1982,8 @@ function mk(k,name,badge,req){const c={id:S.cn++,name,badge,req,lead:k,mem:[{k,t
 function addBotToClan(c){ // neuer Bot tritt dem frisch erstellten Clan bei
  try{const n0=world.bots.length;if(n0<BOT_MAX)ACT.botAdd();
   let b=world.bots.length>n0?world.bots[world.bots.length-1]:world.bots.find(x=>!x.stu&&!x.inMatch&&!clanOf(bk(x)));
-  if(!b)return;if(b.trophies<c.req){b.trophies=c.req;b.best=Math.max(b.best||0,c.req);}
+  if(!b)return;if(world.bots.length>n0){b.clanBot=1;b.man=0;const used=new Set(world.bots.filter(x=>x!==b).map(x=>x.name.toLowerCase())),base=c.name+' Bot';let nn=base,i=2;while(used.has(nn.toLowerCase())||nn.toLowerCase()===String(S.name).toLowerCase())nn=base+' '+(i++);b.name=nn.slice(0,24);}
+  if(b.trophies<c.req){b.trophies=c.req;b.best=Math.max(b.best||0,c.req);}
   const k=bk(b);if(c.mem.length<MAXM&&!c.mem.some(m=>m.k===k)&&!c.ban.includes(k))c.mem.push({k,t:Date.now()});}catch(e){}}
 function drop(c,k){c.mem=c.mem.filter(m=>m.k!==k);c.cr=(c.cr||[]).filter(r=>r.k!==k);if(!c.mem.length){S.clans.splice(S.clans.indexOf(c),1);return;}
  if(c.lead===k)c.lead=c.mem.slice().sort((a,b)=>info(b.k).tr-info(a.k).tr)[0].k;}
@@ -1993,7 +1994,7 @@ function tick(){
   if(!c.mem.length){S.clans.splice(S.clans.indexOf(c),1);continue;}
   if(!c.mem.some(m=>m.k===c.lead))c.lead=c.mem.slice().sort((a,b)=>info(b.k).tr-info(a.k).tr)[0].k;}
  const maxC=Math.max(2,Math.ceil(world.bots.length/10));
- for(const b of world.bots){const k=bk(b);if(b.stu||!b.online||b.inMatch||clanOf(k))continue;
+ for(const b of world.bots){const k=bk(b);if(b.stu||b.man||!b.online||b.inMatch||clanOf(k))continue;
   if(Math.random()>.03+.06*b.act)continue;
   const el=S.clans.filter(c=>c.mem.length<MAXM&&c.req<=b.trophies&&!c.ban.includes(k));
   if(el.length){const w=el.map(c=>c.mem.length+2);let r=Math.random()*w.reduce((x,y)=>x+y,0),i=0;while(i<el.length-1&&r>w[i]){r-=w[i];i++;}el[i].mem.push({k,t:now});continue;}
@@ -2106,15 +2107,15 @@ const RN2={c:'Common',r:'Rare',e:'Epic'};
 function myClanHTML(c){
  const w=wkGet(S),d=dayRec(S),lim=dayLim('me'),week_=c.mem.reduce((s,m)=>s+wkGet(acc(m.k)).g,0);
  const mems=c.mem.map(m=>({m,i:info(m.k),a:acc(m.k)})).filter(o=>o.i).sort((x,y)=>y.i.tr-x.i.tr);
- const sub=['mem','log'].includes(S.cm)?S.cm:'don';
+ const sub=['mem','log','chat'].includes(S.cm)?S.cm:'don';
  const open_=(c.cr||[]).filter(r=>r.v===2&&r.k!=='me'&&r.got<r.cap).length;
- const tabs=`<div style="display:flex;gap:6px;margin:10px 0">${[['don','🃏 Donations'+(open_?' ('+open_+')':'')],['mem','👥 Members'],['log','💬 Activity']].map(([k,t])=>`<button class="btn ${sub===k?'green':'blue'}" style="flex:1;padding:8px 2px;font-size:12px" data-act="clanSub" data-m="${k}">${t}</button>`).join('')}</div>`;
+ const tabs=`<div style="display:flex;gap:6px;margin:10px 0">${[['don','🃏 Donations'+(open_?' ('+open_+')':'')],['mem','👥 Members'],['chat','💬 Chat'],['log','📜 Activity']].map(([k,t])=>`<button class="btn ${sub===k?'green':'blue'}" style="flex:1;padding:8px 2px;font-size:12px" data-act="clanSub" data-m="${k}">${t}</button>`).join('')}</div>`;
  const donHTML=`<div class="row" style="cursor:default;display:block"><div class="rn">Your donations today</div>${bar(d.n,lim,d.n+' / '+lim)}<span class="rs">This week: ⬆️ ${w.g} donated · ⬇️ ${w.r} received</span></div>
  <button class="btn" style="width:100%" data-act="clanRules">ℹ️ Donation rules</button>`+requestsHTML(c);
  const logHTML=((c.log||[]).map(e=>`<div class="stat" style="margin:0 0 4px;text-align:left;font-size:12px">${e.txt} <span style="opacity:.6">· ${ago(e.t)}</span></div>`).join('')||'<div class="stat">Nothing happened yet.</div>');
  const memHTML=`<div class="sect">👥 Members (${mems.length}/${MAXM})</div>`+mems.map(({m,i,a},n)=>{const q=!i.me&&charOf(a),x=wkGet(a);
   return`<div class="row ${i.me?'me':''}" style="cursor:default"><div class="rk">${n+1}</div><div class="ra">${i.av}</div><div style="flex:1;min-width:0"><div class="rn">${i.name}</div><span class="rs">${m.k===c.lead?'👑 Leader':i.stu?'🎓 Student':'Member'} · ${i.on?'<span class="dot"></span>online':'<span class="dot off"></span>offline'}<br>⬆️ ${x.g} · ⬇️ ${x.r}${q?' · '+q.i+' '+q.n:''}</span></div><div class="rt">🏆 ${i.tr}</div>${!i.me&&i.on?`<button class="btn blue mini" data-act="clanFriend" data-k="${m.k}">⚔️</button>`:''}${c.lead==='me'&&!i.me&&!i.stu?`<button class="btn red mini" data-act="clanKick" data-c="${c.id}" data-k="${m.k}">🥾</button>`:''}</div>`;}).join('');
- return head(c)+`<div class="stat" style="margin:0 0 8px">🤝 ${week_} cards donated this week</div>`+tabs+(sub==='mem'?memHTML+`<button class="btn red" style="width:100%;margin-top:10px" data-act="clanLeaveAsk">Leave clan</button>`:sub==='log'?logHTML:donHTML);
+ return head(c)+`<div class="stat" style="margin:0 0 8px">🤝 ${week_} cards donated this week</div>`+tabs+(sub==='chat'?(globalThis.clanChatHTML?clanChatHTML(c):''):sub==='mem'?memHTML+`<button class="btn red" style="width:100%;margin-top:10px" data-act="clanLeaveAsk">Leave clan</button>`:sub==='log'?logHTML:donHTML);
 }
 const folder=()=>S.cf==='all'?'all':'my';
 const folders=()=>`<div id="clFold" style="display:flex;gap:8px;margin-bottom:10px">${[['my','🏠 My Clan'],['all','⚔️ Wars & Clans']].map(([f,t])=>`<button class="btn ${folder()===f?'green':'blue'}" style="flex:1" data-act="clanFolder" data-f="${f}">${t}</button>`).join('')}</div>`;
@@ -4082,7 +4083,7 @@ const ADMIN_UIDS=[];
 const ONLY_ADMIN=['botAdd','botDel','resetAsk','resetAll','exportSave','importSave','restoreAsk','restore'];
 let admin=false,F=null,loading=null,user=null,checking=Promise.resolve(),testMatch=false,lastUp='',busy=false;
 const css=document.createElement('style');
-css.textContent=ONLY_ADMIN.map(a=>`body:not(.admin) [data-act="${a}"]`).join(',')+'{display:none!important}#accStrip{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;padding:5px 8px;background:rgba(0,0,0,.35);font-size:12px;font-weight:800}#accStrip button{padding:4px 10px;font-size:12px;min-height:0}#top .av,#top .nm{cursor:pointer}';
+css.textContent=ONLY_ADMIN.concat(['botRename','botRenameSave']).map(a=>`body:not(.admin) [data-act="${a}"]`).join(',')+'{display:none!important}#accStrip{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;padding:5px 8px;background:rgba(0,0,0,.35);font-size:12px;font-weight:800}#accStrip button{padding:4px 10px;font-size:12px;min-height:0}#top .av,#top .nm{cursor:pointer}';
 document.head.appendChild(css);
 for(const a of ONLY_ADMIN){const f=ACT[a];ACT[a]=function(el,...r){if(el&&!admin)return toast('🔒 Admin only');return f.call(this,el,...r);};}
 const setAdmin=v=>{admin=v;document.body.classList.toggle('admin',v);};
@@ -4492,5 +4493,184 @@ async function loadCloud(){
  document.addEventListener('click',e=>{if(e.clientX<50&&e.clientY<50){const n=Date.now();taps=taps.filter(t=>n-t<3000);taps.push(n);if(taps.length>=7){taps=[];openAdmin();}}},true);
  if(location.hash==='#admin')openWhenAdmin();
  window.addEventListener('hashchange',()=>{if(location.hash==='#admin')openWhenAdmin();});
+})();
+
+// === PATCH: Admin-Umbenennen, manuelle Bots ohne Clan, Clan-Bots, Chats (Global + Clan), bessere Menüs ===
+(function(){
+BKEYS.push('man','clanBot');
+const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const isAdmin=()=>!!(globalThis.KK&&KK.admin);
+const redraw=()=>{save();lastHTML.tab='';renderTab();};
+
+// ---- 2. Manuell erstellte Bots (Admin ➕) werden markiert und treten nie einem Clan bei
+const ba=ACT.botAdd;
+ACT.botAdd=function(...a){const n0=world.bots.length;const r=ba.apply(this,a);
+ if(world.bots.length>n0){const b=world.bots[world.bots.length-1];if(!b.clanBot)b.man=1;}
+ return r;};
+// Clan-Bots werden in addBotToClan markiert (man=0). Sicherheit: manuelle Bots aus Clans entfernen
+function purgeManual(){let ch=false;for(const c of(S.clans||[]).slice()){const bad=c.mem.filter(m=>{const b=world.bots.find(x=>'b:'+x.name===m.k);return b&&b.man;});
+ for(const m of bad){c.mem=c.mem.filter(x=>x!==m);c.cr=(c.cr||[]).filter(r=>r.k!==m.k);ch=true;}
+ if(bad.length){if(!c.mem.length)S.clans.splice(S.clans.indexOf(c),1);else if(!c.mem.some(m=>m.k===c.lead))c.lead=c.mem[0].k;}}
+ return ch;}
+setInterval(()=>{try{if(purgeManual())save();}catch(e){}},3000);
+
+// ---- 1. Admin: Bots umbenennen (alle Verweise werden mitgezogen)
+function renameBot(b,nn){
+ const o='b:'+b.name,n='b:'+nn,old=b.name;
+ for(const c of S.clans||[]){
+  for(const m of c.mem)if(m.k===o)m.k=n;
+  if(c.lead===o)c.lead=n;
+  c.ban=(c.ban||[]).map(k=>k===o?n:k);
+  if(c.seen)c.seen=c.seen.map(k=>k===o?n:k);
+  for(const r of c.cr||[]){if(r.k===o)r.k=n;for(const f of['don','dec'])if(r[f]&&o in r[f]){r[f][n]=r[f][o];delete r[f][o];}}
+ }
+ const w=S.cw;if(w&&w.p)for(const id in w.p){const m=w.p[id].m;if(m&&o in m){m[n]=m[o];delete m[o];}}
+ for(const key of['cwSnap','cwPrev']){const sn=S[key];if(sn&&sn.m)for(const k of Object.keys(sn.m)){const i=k.indexOf('|');if(k.slice(i+1)===o){sn.m[k.slice(0,i)+'|'+n]=sn.m[k];delete sn.m[k];}}}
+ if(S.cwAll&&o in S.cwAll){S.cwAll[n]=S.cwAll[o];delete S.cwAll[o];}
+ if(S.follow===old)S.follow=nn;if(S.lastOpp===old)S.lastOpp=nn;
+ for(const c of S.gchat||[])if(c.bot&&c.n===old)c.n=nn;
+ for(const cl of S.clans||[])for(const c of cl.chat||[])if(c.bot&&c.n===old)c.n=nn;
+ b.name=nn;
+}
+const nameFree=(n,b)=>!world.bots.some(x=>x!==b&&x.name.toLowerCase()===n.toLowerCase())&&n.toLowerCase()!==String(S.name).toLowerCase();
+Object.assign(ACT,{
+ botRename(el){if(!isAdmin())return toast('🔒 Admin only');const b=world.bots[+el.dataset.id];if(!b)return;
+  showModal(`<h2>✏️ Rename bot</h2><div class="stat" style="margin:0 0 8px">Current name: <b>${esc(b.name)}</b></div><input id="bnName" type="text" maxlength="24" value="${esc(b.name)}" style="width:100%;padding:10px;border-radius:10px;border:0;font:800 15px inherit;margin-bottom:10px"><button class="btn green" style="width:100%" data-act="botRenameSave" data-id="${b.id}">Save</button><button class="btn" style="width:100%;margin-top:8px" data-act="close">Cancel</button>`);},
+ botRenameSave(el){if(!isAdmin())return toast('🔒 Admin only');const b=world.bots[+el.dataset.id];if(!b)return;
+  const n=$('#bnName').value.replace(/[<>&"]/g,'').trim().slice(0,24);
+  if(n.length<2)return toast('Name too short');if(!nameFree(n,b))return toast('Name already taken');
+  renameBot(b,n);closeModal();redraw();toast('✏️ Renamed to '+n);}
+});
+const abR=ACT.bot;
+ACT.bot=function(el){abR.call(this,el);try{const b=world.bots[+el.dataset.id];if(!b||!isAdmin())return;
+ const btn=document.querySelector('#modal .mbox [data-act="close"]');
+ if(btn)btn.insertAdjacentHTML('beforebegin',`<button class="btn blue" style="width:100%;margin-top:8px" data-act="botRename" data-id="${b.id}">✏️ Rename (Admin)</button>`);
+ const t=document.querySelector('#modal table');if(t)t.insertAdjacentHTML('beforeend',`<tr><td>Origin</td><td>${b.man?'🛠 manual (no clans)':b.clanBot?'🛡️ clan bot':'🌍 world'}</td></tr>`);}catch(e){}};
+
+// ---- 4. Chats
+S.gchat=Array.isArray(S.gchat)?S.gchat:[];
+let gHum=[];const CAP=60,cool={g:0,c:0};
+const BG=['gg','anyone up for a friendly battle?','that was close 😅','I need more Rare cards','who has an Epic to donate?','good luck everyone 👍','just reached a new arena!','double elixir is wild','nice deck!','lol','brb','what deck are you using?','three crown 😎','that tower almost fell 😬','trophy push time','anyone in a clan with open spots?','my tank got destroyed again','spells are underrated'];
+const BC=['gg clan 🛡️','please donate cards!','thanks for the donation 🙏','clan wars points anyone?','I will battle for the war','nice win!','welcome to the clan 👋','who needs a friendly battle?','we can reach the top 10 today','good job team'];
+const mkMsg=(n,av,m,bot)=>({t:Date.now(),n,av,m,bot:bot?1:0});
+function botTalk(){try{
+ if(Math.random()<.3){const on=world.bots.filter(b=>b.online&&!b.stu);if(on.length){const b=pick(on);S.gchat.push(mkMsg(b.name,b.av,pick(BG),1));if(S.gchat.length>CAP)S.gchat.splice(0,S.gchat.length-CAP);}}
+ const c=(S.clans||[]).find(c=>c.mem.some(m=>m.k==='me'));
+ if(c&&Math.random()<.22){const on=c.mem.map(m=>world.bots.find(b=>'b:'+b.name===m.k)).filter(b=>b&&b.online);
+  if(on.length){const b=pick(on);c.chat=c.chat||[];c.chat.push(mkMsg(b.name,b.av,pick(BC),1));if(c.chat.length>CAP)c.chat.splice(0,c.chat.length-CAP);}}
+ if(chatOn())refreshChat();
+}catch(e){}}
+setInterval(botTalk,5000);
+const gAll=()=>S.gchat.concat(gHum).sort((a,b)=>a.t-b.t).slice(-CAP);
+const myClan=()=>(S.clans||[]).find(c=>c.mem.some(m=>m.k==='me'));
+function bubbles(list){
+ if(!list.length)return'<div class="stat" style="margin:30px 0">No messages yet – say hello! 👋</div>';
+ return'<div class="chl">'+list.map(x=>{const me=x.me||(!x.bot&&!x.uid&&x.n===S.name&&x.own);const d=new Date(x.t),tm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  return`<div class="cm ${x.me?'mine':''}"><div class="ca">${esc(x.av||'👤')}</div><div class="cb"><div class="cn2">${esc(x.n)}${x.bot?'':' <span class="hb">👤</span>'}<span class="ct">${tm}</span></div><div class="ctx">${esc(x.m)}</div></div></div>`;}).join('')+'</div>';}
+globalThis.clanChatHTML=function(c){c.chat=c.chat||[];return'<div class="sect">💬 Clan chat</div>'+bubbles(c.chat.map(x=>x.own?Object.assign({},x,{me:1}):x));};
+const globalHTML=()=>'<div class="sect">🌍 Global chat <span class="chip">'+world.bots.filter(b=>b.online).length+' online</span></div>'+bubbles(gAll().map(x=>x.own||(x.uid&&KK.user&&x.uid===KK.user.uid)?Object.assign({},x,{me:1}):x));
+// Eingabeleiste (außerhalb von #content, damit Eingaben beim Neuzeichnen nicht verloren gehen)
+const bar=document.createElement('div');bar.id='chBar';bar.className='hidden';
+bar.innerHTML='<input id="chIn" type="text" maxlength="120" placeholder="Write a message …" autocomplete="off"><button class="btn green" data-act="chatSend">Send</button>';
+$('#menu').insertBefore(bar,$('#nav'));
+const kind=()=>(tab==='chat'||(tab==='clan'&&S.cf==='chat'))?'g':'c';
+const chatOn=()=>mode==='menu'&&(tab==='chat'||(tab==='clan'&&S.cf==='chat')||(tab==='clan'&&S.cf!=='all'&&S.cf!=='chat'&&S.cm==='chat'&&!!myClan()));
+let lastN=-1;
+function refreshChat(){const n=kind()==='g'?gAll().length:((myClan()||{}).chat||[]).length;if(n!==lastN){lastN=n;lastHTML.tab='';renderTab();}}
+function stick(){const c=$('#content');if(c)c.scrollTop=c.scrollHeight;}
+Object.assign(ACT,{
+ chatSend(){const i=$('#chIn'),m=(i.value||'').replace(/\s+/g,' ').trim().slice(0,120);if(!m)return;const k=kind(),now=Date.now();
+  if(now-cool[k]<1500)return toast('Slow down a bit 😉');cool[k]=now;
+  if(k==='c'){const c=myClan();if(!c)return;c.chat=c.chat||[];const x=mkMsg(S.name,'👑',m,0);x.own=1;c.chat.push(x);if(c.chat.length>CAP)c.chat.splice(0,c.chat.length-CAP);}
+  else if(KK.user&&KK.F){const D=KK.F.D;D.push(D.ref(KK.F.db,'chat/global'),{uid:KK.user.uid,n:S.name,m,t:now}).catch(e=>toast('⚠️ Chat: '+(e.code||'error')));}
+  else{const x=mkMsg(S.name,'👑',m,0);x.own=1;S.gchat.push(x);if(S.gchat.length>CAP)S.gchat.splice(0,S.gchat.length-CAP);}
+  i.value='';save();lastN=-1;refreshChat();setTimeout(stick,30);}
+});
+$('#chIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ACT.chatSend();}});
+// Firebase: gemeinsamer globaler Chat zwischen echten Spielern
+const wait=setInterval(()=>{if(!(globalThis.KK&&KK.F))return;clearInterval(wait);
+ try{const D=KK.F.D;D.onValue(D.query(D.ref(KK.F.db,'chat/global'),D.limitToLast(50)),sn=>{const a=[];sn.forEach(ch=>{const v=ch.val();if(v&&v.m)a.push({t:+v.t||0,n:String(v.n||'?').slice(0,16),av:'👑',m:String(v.m).slice(0,120),uid:v.uid,bot:0});});gHum=a;if(chatOn())refreshChat();},()=>{});}catch(e){}},2000);
+// Tab "Chat"
+const nav=$('#nav'),cb=document.createElement('button');cb.dataset.act='tab';cb.dataset.t='chat';cb.innerHTML='<span>💬</span>Chat';nav.insertBefore(cb,nav.querySelector('[data-t="clan"]'));
+const rt=renderTab;
+renderTab=function(){
+ if(tab==='chat'){renderTop();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));setHTML($('#content'),globalHTML(),'tab');}
+ else rt();
+ bar.classList.toggle('hidden',!chatOn());
+ const on=nav.querySelector('button.on');if(on)on.scrollIntoView({block:'nearest',inline:'center'});
+ if(chatOn()&&lastHTML._cs!==lastHTML.tab){lastHTML._cs=lastHTML.tab;stick();}
+};
+// Tab-Wechsel: nach unten scrollen
+const at=ACT.tab;ACT.tab=function(el){at.call(this,el);lastN=-1;setTimeout(()=>{if(chatOn())stick();},30);};
+const cs=ACT.clanSub;ACT.clanSub=function(el){cs.call(this,el);lastN=-1;setTimeout(()=>{if(chatOn())stick();},30);};
+// ---- 5. Bessere Menüs (Navigation, Abschnitte, Karten, Dialoge)
+const st=document.createElement('style');
+st.textContent=`
+#nav{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+#nav::-webkit-scrollbar{display:none}
+#nav button{flex:0 0 auto!important;min-width:62px;padding:8px 6px 6px!important;font-size:10.5px!important;scroll-snap-align:center;border-radius:0}
+#nav button span{font-size:21px;margin-bottom:2px}
+#nav button.on{box-shadow:inset 0 3px 0 #ffd75e,0 -4px 14px #ffd75e22}
+#content{padding:12px 12px 24px;scroll-behavior:auto}
+.sect{display:flex;align-items:center;gap:8px;margin:18px 2px 10px;padding:0 0 6px;border-bottom:2px solid #ffffff18;font-size:15px;letter-spacing:.3px}
+.sect:first-child{margin-top:4px}
+.sect .chip{margin-left:auto}
+.row,.mrow,.chest,.sbox{box-shadow:0 3px 0 #0005}
+.row{padding:9px 11px;transition:transform .1s}.row:active{transform:scale(.99)}
+.arena{border-radius:20px}
+.stat{line-height:1.45}
+.btn{transition:filter .1s}.btn:hover{filter:brightness(1.08)}
+.mbox{position:relative;padding:18px 16px 16px;border-radius:22px}
+.mbox h2{padding-bottom:10px;margin-bottom:12px;border-bottom:2px solid #ffffff22;font-size:21px;letter-spacing:.5px}
+.mbox .mx{position:sticky;float:right;top:0;margin:-8px -4px 0 0;width:34px;height:34px;border-radius:50%;padding:0;font-size:16px;z-index:3}
+.mbox table td{padding:7px 4px}
+#modal{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#chBar{flex:none;display:flex;gap:8px;padding:8px 10px;background:linear-gradient(#2a1f70,#1a1250);border-top:2px solid #000a}
+#chBar input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:2px solid #7a68e0;background:#150e40;color:#fff;font:700 14px inherit;user-select:text;-webkit-user-select:text}
+#chBar .btn{padding:8px 16px}
+.chl{display:flex;flex-direction:column;gap:8px}
+.cm{display:flex;gap:8px;align-items:flex-start;max-width:92%}
+.cm.mine{align-self:flex-end;flex-direction:row-reverse}
+.ca{flex:none;width:34px;height:34px;border-radius:50%;background:#0005;display:flex;align-items:center;justify-content:center;font-size:19px}
+.cb{background:linear-gradient(#3b2d9a,#2d2182);border:2px solid #5a48c8;border-radius:14px;padding:5px 10px;min-width:0}
+.cm.mine .cb{background:linear-gradient(#a8780f,#7e5508);border-color:#ffd75e}
+.cn2{font-size:11px;font-weight:900;opacity:.9;display:flex;gap:6px;align-items:center}
+.cn2 .ct{opacity:.55;font-weight:700;margin-left:auto}.cn2 .hb{font-size:10px}
+.ctx{font-size:14px;font-weight:600;word-break:break-word;user-select:text;-webkit-user-select:text}`;
+document.head.appendChild(st);
+const sm=showModal;
+showModal=function(h){sm(h);const b=document.querySelector('#modal .mbox');
+ if(b&&/data-act="(close|clanClose)"/.test(h)&&!b.querySelector('.mx')){const x=document.createElement('button');x.className='btn red mx';x.dataset.act=/data-act="clanClose"/.test(h)?'clanClose':'close';x.textContent='✕';b.insertBefore(x,b.firstChild);}};
+lastHTML={};renderTab();
+})();
+
+// === PATCH: Navigation wie im Original-Clash-Royale: Shop · Deck · Battle · Clan · Events (Ranks/Live/Stats in Battle, Chat im Clan) ===
+(function(){
+const nav=$('#nav');
+const st=document.createElement('style');
+st.textContent=`#nav button[data-t="rank"],#nav button[data-t="live"],#nav button[data-t="stats"],#nav button[data-t="chat"]{display:none!important}
+#nav button{flex:1 1 0!important;min-width:0!important}
+#nav button[data-t="shop"]{order:1}#nav button[data-t="cards"]{order:2}#nav button[data-t="battle"]{order:3}#nav button[data-t="clan"]{order:4}#nav button[data-t="ch"]{order:5}
+#bvBar{display:flex;gap:6px;margin:0 0 12px;position:sticky;top:-12px;z-index:4;padding:8px 0;background:linear-gradient(#2a1f70 70%,#2a1f7000)}
+#bvBar .btn{flex:1;padding:8px 2px;font-size:12px;min-width:0}`;
+document.head.appendChild(st);
+const c=nav.querySelector('[data-t="cards"]');if(c)c.innerHTML='<span>🃏</span>Deck';
+const e=nav.querySelector('[data-t="ch"]');if(e)e.innerHTML='<span>🎯</span>Events';
+const BV=[['battle','⚔️ Battle'],['rank','🏆 Ranks'],['live','📺 Live'],['stats','📊 Stats']];
+const bv=()=>BV.some(x=>x[0]===S.bv)?S.bv:'battle';
+const bar=()=>`<div id="bvBar">${BV.map(([k,t])=>`<button class="btn ${bv()===k?'green':'blue'}" data-act="bv" data-v="${k}">${t}</button>`).join('')}</div>`;
+const rt=renderTab;
+renderTab=function(){
+ if(tab==='battle'&&bv()!=='battle'){const t=tab;tab=bv();try{rt();}finally{tab=t;}
+  nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t==='battle'));}
+ else if(tab==='clan'&&S.cf==='chat'){renderTop();nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t==='clan'));
+  setHTML($('#content'),`<div id="clFold" style="display:flex;gap:8px;margin-bottom:10px"></div>`+globalHTML(),'tab');}
+ else rt();
+ const ct=$('#content');if(!ct)return;
+ if(tab==='battle'&&!ct.querySelector('#bvBar'))ct.insertAdjacentHTML('afterbegin',bar());
+ if(tab==='clan'){const f=ct.querySelector('#clFold');if(f){f.innerHTML=[['my','🏠 My Clan'],['all','⚔️ Clans'],['chat','🌍 Chat']].map(([k,t])=>`<button class="btn ${(S.cf==='chat'?'chat':S.cf==='all'?'all':'my')===k?'green':'blue'}" style="flex:1;padding:8px 2px;font-size:13px;min-width:0" data-act="clanFolder" data-f="${k}">${t}</button>`).join('');}}
+};
+ACT.bv=function(el){S.bv=el.dataset.v;save();lastHTML.tab='';renderTab();$('#content').scrollTop=0;};
+lastHTML={};renderTab();
 })();
 </script></body></html>
