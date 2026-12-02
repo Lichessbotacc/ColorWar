@@ -5733,6 +5733,17 @@ BKEYS.push('nm'); // Cooldown manueller Bots (1 Match / 10 Min.) mitspeichern
   if(el&&!isL())for(const b of world.bots)if(!before.has(b.name))postAdm({k:'a',b:b.name});return r;};
  const bd=ACT.botDel;ACT.botDel=function(el){const before=world.bots.map(b=>b.name);const r=bd.apply(this,arguments);
   if(el&&!isL()){const now=new Set(world.bots.map(b=>b.name));S.delPend=S.delPend||{};for(const n of before)if(!now.has(n)){postAdm({k:'d',b:n});S.delPend[n]=Date.now();}}return r;};
+ // Server-Antworten (Welt) um bereits gelöschte Bots bereinigen, damit der Abgleich sie nicht zurückbringt und nichts flackert
+ const of=globalThis.fetch;
+ globalThis.fetch=function(u,o){const url=String(u&&u.url||u),pr=of.apply(this,arguments);
+  if(!/\/world\/(pub|full)\.json/.test(url))return pr;
+  return pr.then(async r=>{try{const pd=S&&S.delPend;if(!pd||!r.ok||!Object.keys(pd).length)return r;
+   const now=Date.now(),del=new Set(Object.keys(pd).filter(n=>now-pd[n]<=600000));if(!del.size)return r;
+   const d=await r.clone().json();if(!d)return r;let out=d;
+   if(/\/world\/pub\.json/.test(url)&&Array.isArray(d.bots)){out=Object.assign({},d,{bots:d.bots.filter(b=>!del.has(b&&b.n))});}
+   else if(/\/world\/full\.json/.test(url)){const keep=x=>{try{return !del.has(JSON.parse(x).name);}catch(e){return true;}};
+    out=Array.isArray(d)?d.filter(keep):Object.fromEntries(Object.entries(d).filter(([k,v])=>keep(v)));}
+   return new Response(JSON.stringify(out),{status:200,headers:{'Content-Type':'application/json'}});}catch(e){return r;}});};
  // Gelöschte Bots bleiben lokal weg, bis der Host sie aus der Welt entfernt hat (sonst stellt der Server-Abgleich sie nach Sekunden wieder her)
  setInterval(()=>{try{const pd=S.delPend;if(!pd)return;const now=Date.now();let ch=false;
   for(const n of Object.keys(pd)){if(now-pd[n]>600000){delete pd[n];continue;}
