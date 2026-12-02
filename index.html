@@ -2255,7 +2255,7 @@ function tick(){
  const maxC=Math.max(2,Math.ceil(world.bots.length/10));
  for(const b of world.bots){const k=bk(b);if(b.stu||b.man||!b.online||b.inMatch||clanOf(k))continue;
   if(Math.random()>.03+.06*b.act)continue;
-  const el=S.clans.filter(c=>c.mem.length<MAXM&&c.req<=b.trophies&&!c.ban.includes(k));
+  const el=S.clans.filter(c=>!c.cb&&c.mem.length<MAXM&&c.req<=b.trophies&&!c.ban.includes(k));
   if(el.length){const w=el.map(c=>c.mem.length+2);let r=Math.random()*w.reduce((x,y)=>x+y,0),i=0;while(i<el.length-1&&r>w[i]){r-=w[i];i++;}el[i].mem.push({k,t:now});continue;}
   if(b.cc==null)b.cc=.03+Math.random()*.05;
   if(S.clans.length<maxC&&Math.random()<(S.clans.length<2?.4:b.cc)){const used=new Set(S.clans.map(c=>c.name.toLowerCase()));let n=pick(CN),i=2;while(used.has(n.toLowerCase()))n=pick(CN)+' '+(i++);
@@ -4792,7 +4792,7 @@ ACT.botAdd=function(...a){const n0=world.bots.length;const r=ba.apply(this,a);
  if(a[0]&&world.bots.length>n0){const b=world.bots[world.bots.length-1];if(!b.clanBot)b.man=1;} // nur per Admin-Klick = manuell; automatische Zugänge/Server-Sync nicht
  return r;};
 // Clan-Bots werden in addBotToClan markiert (man=0). Sicherheit: manuelle Bots aus Clans entfernen
-function purgeManual(){let ch=false;for(const c of(S.clans||[]).slice()){const bad=c.mem.filter(m=>{const b=world.bots.find(x=>'b:'+x.name===m.k);return b&&b.man;});
+function purgeManual(){let ch=false;for(const c of(S.clans||[]).slice().filter(c=>!c.cb)){const bad=c.mem.filter(m=>{const b=world.bots.find(x=>'b:'+x.name===m.k);return b&&b.man;});
  for(const m of bad){c.mem=c.mem.filter(x=>x!==m);c.cr=(c.cr||[]).filter(r=>r.k!==m.k);ch=true;}
  if(bad.length){if(!c.mem.length)S.clans.splice(S.clans.indexOf(c),1);else if(!c.mem.some(m=>m.k===c.lead))c.lead=c.mem[0].k;}}
  return ch;}
@@ -4834,17 +4834,19 @@ ACT.bot=function(el){abR.call(this,el);try{const b=world.bots[+el.dataset.id];if
 // ---- 4. Chats
 S.gchat=Array.isArray(S.gchat)?S.gchat:[];
 let gHum=[];const CAP=60,cool={g:0,c:0};
-const BG=['gg','anyone up for a friendly battle?','that was close 😅','I need more Rare cards','who has an Epic to donate?','good luck everyone 👍','just reached a new arena!','double elixir is wild','nice deck!','lol','brb','what deck are you using?','three crown 😎','that tower almost fell 😬','trophy push time','anyone in a clan with open spots?','my tank got destroyed again','spells are underrated'];
-const BC=['gg clan 🛡️','please donate cards!','thanks for the donation 🙏','clan wars points anyone?','I will battle for the war','nice win!','welcome to the clan 👋','who needs a friendly battle?','we can reach the top 10 today','good job team'];
+const BG=['anyone know how clan points work?','clan points today are crazy','how many clan points do you have?','clan wars points are hard to get'];
+const BC=['clan points anyone?','we need more clan points today','who has the most clan points?','nice, clan points are rising'];
 const mkMsg=(n,av,m,bot)=>({t:Date.now(),n,av,m,bot:bot?1:0});
 function botTalk(){try{
- if(Math.random()<.3){const on=world.bots.filter(b=>b.online&&!b.stu);if(on.length){const b=pick(on);S.gchat.push(mkMsg(b.name,b.av,pick(BG),1));if(S.gchat.length>CAP)S.gchat.splice(0,S.gchat.length-CAP);}}
+ if(Math.random()<.0015){const on=world.bots.filter(b=>b.online&&!b.stu);if(on.length){const b=pick(on);S.gchat.push(mkMsg(b.name,b.av,pick(BG),1));if(S.gchat.length>CAP)S.gchat.splice(0,S.gchat.length-CAP);}}
  const c=(S.clans||[]).find(c=>c.mem.some(m=>m.k==='me'));
- if(c&&Math.random()<.22){const on=c.mem.map(m=>world.bots.find(b=>'b:'+b.name===m.k)).filter(b=>b&&b.online);
+ if(c&&Math.random()<.002){const on=c.mem.map(m=>world.bots.find(b=>'b:'+b.name===m.k)).filter(b=>b&&b.online);
   if(on.length){const b=pick(on);c.chat=c.chat||[];c.chat.push(mkMsg(b.name,b.av,pick(BC),1));if(c.chat.length>CAP)c.chat.splice(0,c.chat.length-CAP);}}
  if(chatOn())refreshChat();
 }catch(e){}}
 setInterval(botTalk,5000);
+// alte Bot-Nachrichten aus früheren Versionen entfernen (Bots schreiben jetzt fast nie)
+try{S.gchat=S.gchat.filter(c=>!c.bot);for(const cl of S.clans||[])cl.chat=(cl.chat||[]).filter(c=>!c.bot);}catch(e){}
 const gAll=()=>S.gchat.concat(gHum).sort((a,b)=>a.t-b.t).slice(-CAP);
 const myClan=()=>(S.clans||[]).find(c=>c.mem.some(m=>m.k==='me'));
 function bubbles(list){
@@ -5020,10 +5022,11 @@ const DAILYPOOL=[
  {id:'ds6',n:'Super Deal',eur:4.99,give:{chests:['super'],gems:200}}];
 const ARENAPACK={id:'ap',n:'Arena Pack',eur:4.99};
 const NAMECHG={id:'nm',n:'Name Change',eur:0.99,give:{nameChange:1}};
+const CBPASS={id:'cb',n:'Clashing Bots Clan',eur:0.99,give:{clanPass:1}};
 const arenaGive=ar=>({chests:['magic'],gems:300,gold:2000+500*Math.min(12,Math.max(0,ar|0))});
-const CAT={};GEMPACKS.concat(DAILYPOOL,[ARENAPACK,NAMECHG]).forEach(x=>CAT[x.id]=x);
+const CAT={};GEMPACKS.concat(DAILYPOOL,[ARENAPACK,NAMECHG,CBPASS]).forEach(x=>CAT[x.id]=x);
 function giveOf(id,ar){const c=CAT[id];if(!c)return null;return id==='ap'?arenaGive(ar):c.give;}
-function giveText(g){const p=[];if(!g)return'';(g.chests||[]).forEach(t=>p.push((CHESTS[t]?CHESTS[t].n:t)));if(g.gems)p.push(fmt(g.gems)+' '+gemI);if(g.gold)p.push(fmt(g.gold)+' '+goldI);if(g.nameChange)p.push('✏️ Name change');(g.cards||[]).forEach(c=>p.push(c.n+'× '+(CARDS[c.id]?CARDS[c.id].name:c.id)));return p.join(' + ');}
+function giveText(g){const p=[];if(!g)return'';(g.chests||[]).forEach(t=>p.push((CHESTS[t]?CHESTS[t].n:t)));if(g.gems)p.push(fmt(g.gems)+' '+gemI);if(g.gold)p.push(fmt(g.gold)+' '+goldI);if(g.nameChange)p.push('✏️ Name change');if(g.clanPass)p.push('🤖 Clashing Bots clan access');(g.cards||[]).forEach(c=>p.push(c.n+'× '+(CARDS[c.id]?CARDS[c.id].name:c.id)));return p.join(' + ');}
 
 // ---------- Gem prices (Clash Royale style, scaled by arena) ----------
 const CHBASE={silver:25,gold:75,giant:210,magic:320,super:1600};
@@ -5104,7 +5107,7 @@ async function claim(){if(claiming||!KK.user||!KK.F||typeof S==='undefined')retu
   const got=[];s.forEach(c=>{got.push([c.key,c.val()]);});S.claimed=S.claimed||[];let lines=[],changed=false;
   for(const[k,g]of got){
    if(!S.claimed.includes(k)){
-    if(g.gems)S.gems=(S.gems|0)+(+g.gems|0);if(g.gold)S.gold+=(+g.gold|0);if(g.nameChange)S.nameTok=(S.nameTok|0)+(+g.nameChange|0);
+    if(g.gems)S.gems=(S.gems|0)+(+g.gems|0);if(g.gold)S.gold+=(+g.gold|0);if(g.nameChange)S.nameTok=(S.nameTok|0)+(+g.nameChange|0);if(g.clanPass)S.cbPass=1;
     (g.cards||[]).forEach(c=>{const d=S.cards[c.id];if(d){const nw=!d.own;d.own=true;d.copies+=nw?c.n-1:c.n;}});
     let opened=0;(g.chests||[]).forEach(t=>{if(!CHESTS[t])return;const i=S.chests.findIndex(x=>!x);if(i>=0)S.chests[i]={type:t,ready:true};else{openChest(S,t);opened++;}});
     S.claimed.push(k);S.claimed=S.claimed.slice(-60);lines.push(esc(g.label||'Delivery')+': '+esc(giveText(g))+(opened?' (chests opened – slots were full)':''));changed=true;save();}
@@ -5125,7 +5128,7 @@ function ordHTML(){
  const pend=OR.orders.filter(o=>o.status==='pending'),done=OR.orders.filter(o=>o.status!=='pending').slice(0,10);
  const row=o=>`<div class="ordrow">${o.status==='pending'?'⏳':o.status==='done'?'✅':'❌'} <b>${esc(o.name)}</b> · ${esc(o.label)} · <b>${eur(o.eur)}</b> · <span style="opacity:.7">${new Date(o.t).toLocaleString()}</span><br><span style="opacity:.8">Code <b>${esc(o.k)}</b> · gets: ${esc(giveText(giveOf(o.item,o.ar))||'?')}</span>${o.status==='pending'?`<br><button class="btn green" data-act="ordGrant" data-u="${esc(o.uid)}" data-k="${esc(o.k)}">✅ Payment received – deliver</button><button class="btn red" data-act="ordRej" data-u="${esc(o.uid)}" data-k="${esc(o.k)}">✖ Reject</button>`:''}</div>`;
  const opts=OR.players.map(p=>`<option value="${esc(p.uid)}">${esc(p.name)} (${p.trophies|0}🏆)</option>`).join('');
- const items=GEMPACKS.concat([ARENAPACK,NAMECHG],DAILYPOOL).map(x=>`<option value="${x.id}">${esc(x.n)} – ${eur(x.eur)}</option>`).join('');
+ const items=GEMPACKS.concat([ARENAPACK,NAMECHG,CBPASS],DAILYPOOL).map(x=>`<option value="${x.id}">${esc(x.n)} – ${eur(x.eur)}</option>`).join('');
  return`<div class="sect">💰 Orders & delivery</div>${OR.msg?`<div class="stat" style="margin:0 0 6px">${esc(OR.msg)}</div>`:''}
  <button class="btn blue" style="width:100%;margin-bottom:8px" data-act="ordLoad">↻ Load orders & players</button>
  <div class="stat" style="text-align:left;margin:0"><b>Pending (${pend.length})</b></div>${pend.map(row).join('')||'<div class="stat">No pending orders.</div>'}
@@ -5730,5 +5733,55 @@ BKEYS.push('nm'); // Cooldown manueller Bots (1 Match / 10 Min.) mitspeichern
   if(el&&!isL())for(const b of world.bots)if(!before.has(b.name))postAdm({k:'a',b:b.name});return r;};
  const bd=ACT.botDel;ACT.botDel=function(el){const before=world.bots.map(b=>b.name);const r=bd.apply(this,arguments);
   if(el&&!isL()){const now=new Set(world.bots.map(b=>b.name));for(const n of before)if(!now.has(n))postAdm({k:'d',b:n});}return r;};
+})();
+
+// Zuschauen: kompaktere Leisten, damit das Spielfeld den Bildschirm füllt
+(function(){const st=document.createElement('style');st.textContent=`
+#wTop.wp,#wBot.wp{padding:1px 6px}
+#wTop .wcards,#wBot .wcards{padding-top:0;gap:6px}
+#wTop .wp .card,#wBot .wp .card,.wp .card{--cw:28px}
+.wp .wnext .card{--cw:24px}
+.wp .wname{font-size:12px;padding:0 4px}.wp .wname .crowns{font-size:13px}
+#wTop:not(.hidden){margin-top:46px}
+#watchBar{flex-wrap:nowrap;gap:5px;padding:5px 6px calc(5px + env(safe-area-inset-bottom))}
+#watchBar .btn{flex:1 1 0;min-width:0;padding:7px 4px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+`;document.head.appendChild(st);})();
+
+// === PATCH: Clan „Clashing Bots“ – enthält alle manuell erstellten Bots, Menschen zahlen einmalig 0,99 € zum Beitritt, kein Extra-Clan-Bot ===
+(function(){
+ const CBN='Clashing Bots',MAXB=45,bk=b=>'b:'+b.name,isAdm=()=>!!(globalThis.KK&&KK.admin);
+ function cbSync(){try{
+  if(typeof S==='undefined'||!S.clans||!world||!world.bots)return;
+  const man=world.bots.filter(b=>b.man&&!b.stu).slice(0,MAXB),keys=new Set(man.map(bk));
+  let c=S.clans.find(x=>x.cb);
+  if(!c){if(!man.length)return;
+   c=S.clans.find(x=>x.name.toLowerCase()===CBN.toLowerCase()&&!x.cb);
+   if(c){S.clans.splice(S.clans.indexOf(c),1);}
+   c={id:S.cn++,name:CBN,badge:'🤖',req:0,lead:bk(man[0]),mem:[],ban:[],cr:[],cb:1,chat:[]};S.clans.push(c);}
+  c.cfg=c.cfg||{};Object.assign(c.cfg,{desc:'The home of all Clashing Bots. Joining costs a one-time €0.99.',type:'open',max:50,roles:c.cfg.roles||{},rq:[],inv:{},seen:null,derived:false});
+  if(!c.cfg.loc){try{const o=S.clans.find(x=>!x.cb&&x.cfg&&x.cfg.loc);if(o){c.cfg.loc=o.cfg.loc;c.cfg.col=o.cfg.col;}}catch(e){}}
+  c.ban=[];
+  // nur manuelle Bots + Menschen (me)
+  c.mem=c.mem.filter(m=>m.k==='me'||keys.has(m.k));
+  for(const b of man)if(!c.mem.some(m=>m.k===bk(b))){
+   for(const o of S.clans)if(o!==c)o.mem=o.mem.filter(m=>m.k!==bk(b));
+   c.mem.push({k:bk(b),t:Date.now()});}
+  if(!c.mem.some(m=>m.k===c.lead))c.lead=(c.mem.find(m=>m.k!=='me')||c.mem[0]||{}).k;
+  if(!c.mem.length)S.clans.splice(S.clans.indexOf(c),1);
+ }catch(e){}}
+ setInterval(cbSync,3000);setTimeout(cbSync,500);
+ const cbOf=el=>{const id=+(el&&el.dataset&&el.dataset.c);return (S.clans||[]).find(x=>x.id===id&&x.cb);};
+ const j1=ACT.clanJoin;
+ ACT.clanJoin=function(el){const c=cbOf(el);
+  if(c&&!isAdm()&&!S.cbPass){
+   if(!KK.user)return ACT.shPay({dataset:{id:'cb'}});
+   return ACT.shPay({dataset:{id:'cb'}});}
+  return j1.apply(this,arguments);};
+ // Button-Beschriftung mit Preis
+ const label=()=>{try{if(isAdm()||S.cbPass)return;const cb=(S.clans||[]).find(x=>x.cb);if(!cb)return;
+  document.querySelectorAll('[data-act="clanJoin"][data-c="'+cb.id+'"]').forEach(b=>{if(!/€/.test(b.textContent))b.textContent='🔒 Join · €0.99';});}catch(e){}};
+ const sm=showModal;showModal=function(){const r=sm.apply(this,arguments);label();return r;};
+ const rt2=renderTab;renderTab=function(){const r=rt2.apply(this,arguments);label();return r;};
+ setInterval(label,1000);
 })();
 </script></body></html>
