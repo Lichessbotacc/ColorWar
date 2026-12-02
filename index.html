@@ -5732,7 +5732,12 @@ BKEYS.push('nm'); // Cooldown manueller Bots (1 Match / 10 Min.) mitspeichern
  const ba=ACT.botAdd;ACT.botAdd=function(el){const before=new Set(world.bots.map(b=>b.name));const r=ba.apply(this,arguments);
   if(el&&!isL())for(const b of world.bots)if(!before.has(b.name))postAdm({k:'a',b:b.name});return r;};
  const bd=ACT.botDel;ACT.botDel=function(el){const before=world.bots.map(b=>b.name);const r=bd.apply(this,arguments);
-  if(el&&!isL()){const now=new Set(world.bots.map(b=>b.name));for(const n of before)if(!now.has(n))postAdm({k:'d',b:n});}return r;};
+  if(el&&!isL()){const now=new Set(world.bots.map(b=>b.name));S.delPend=S.delPend||{};for(const n of before)if(!now.has(n)){postAdm({k:'d',b:n});S.delPend[n]=Date.now();}}return r;};
+ // Gelöschte Bots bleiben lokal weg, bis der Host sie aus der Welt entfernt hat (sonst stellt der Server-Abgleich sie nach Sekunden wieder her)
+ setInterval(()=>{try{const pd=S.delPend;if(!pd)return;const now=Date.now();let ch=false;
+  for(const n of Object.keys(pd)){if(now-pd[n]>600000){delete pd[n];continue;}
+   const i=world.bots.findIndex(b=>b.name===n&&!b.stu&&!b.inMatch);if(i>=0){world.bots.splice(i,1);ch=true;}}
+  if(ch){world.bots.forEach((x,k)=>{x.id=k;});S.botN=world.bots.length;lastHTML.tab='';renderTab();}}catch(e){}},1000);
 })();
 
 // Zuschauen: kompaktere Leisten, damit das Spielfeld den Bildschirm füllt
